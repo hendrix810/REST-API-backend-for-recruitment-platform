@@ -12,9 +12,7 @@ import org.springframework.stereotype.Component;
 public class CompanyMapper {
     private final UserMapper userMapper;
 
-    public CompanyJPA toJPA(Company domain) throws Exception {
-        if (domain == null) throw new Exception("entity domain của company không được null");
-
+    public CompanyJPA toJPA(Company domain){
         User domainUser = domain.getUser();
 
         CompanyJPA jpa = new CompanyJPA();
@@ -34,9 +32,7 @@ public class CompanyMapper {
         return jpa;
     }
 
-    public Company toDomain(CompanyJPA companyJpa) throws Exception {
-        if (companyJpa == null) throw new Exception("entity jpa của company không được null");
-
+    public Company toDomain(CompanyJPA companyJpa){
         Company domain = new Company();
         UserJPA userJPA = companyJpa.getUser();
 

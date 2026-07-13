@@ -16,7 +16,8 @@ public class ApplicationMapper {
 
         ApplicationJPA jpaEntity = new ApplicationJPA();
 
-        jpaEntity.setId(domain.getId());
+        if(domain.getId()!=0) jpaEntity.setId(domain.getId());
+        else jpaEntity.setId(null);
         jpaEntity.setJob(jobJpa);
         jpaEntity.setCandidate(canJpa);
         jpaEntity.setCvUrl(domain.getCvUrl());

@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Getter
@@ -26,7 +27,7 @@ public class PackageJPA {
 
     @ColumnDefault("0")
     @Column(name = "price", nullable = false)
-    private Integer price;
+    private BigDecimal price;
 
     @ColumnDefault("30")
     @Column(name = "duration_days", nullable = false)
@@ -61,8 +62,6 @@ public class PackageJPA {
     private Integer sortOrder;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "created_at")
+    @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
-
-
 }

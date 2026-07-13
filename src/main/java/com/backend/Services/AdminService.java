@@ -1,0 +1,108 @@
+package com.backend.Services;
+
+import com.backend.Entities.DTO.*;
+import com.backend.Entities.Domain.Application;
+import com.backend.Entities.Domain.Company;
+import com.backend.Entities.Domain.User;
+import com.backend.Entities.JPA.ApplicationJPA;
+import com.backend.Entities.JPA.CandidateJPA;
+import com.backend.Entities.JPA.CompanyJPA;
+import com.backend.Entities.JPA.JobJPA;
+import com.backend.Enums.CompanyStatus;
+import com.backend.Enums.JobStatus;
+import com.backend.Enums.UserRole;
+import com.backend.Enums.UserStatus;
+import com.backend.Exceptions.BusinessException;
+import com.backend.Repositories.JPA.*;
+import com.backend.Utilities.Mapper.*;
+import lombok.RequiredArgsConstructor;
+import org.apache.coyote.Response;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class AdminService {
+    private final UserJpaRepository userJPARepository;
+    private final CandidateJpaRepository candidateJpaRepository;
+    private final CompanyJpaRepository companyJpaRepository;
+    private final JobJpaRepository jobJpaRepository;
+    private final ApplicationJpaRepository applicationJPARepository;
+    private final UserMapper userMapper;
+    private final CandidateMapper candidateMapper;
+    private final CompanyMapper companyMapper;
+    private final JobMapper jobMapper;
+    private final ApplicationMapper applicationMapper;
+    private final PaymentJpaRepository paymentJpaRepository;
+    private final PaymentMapper paymentMapper;
+
+    @Transactional(readOnly = true)
+    public List<PaymentGetResponse> getAllPayments(){
+        return paymentJpaRepository.findAllIncludeCompanyNPackage().stream().map(paymentJPA -> new PaymentGetResponse(paymentMapper.toDomain(paymentJPA))).toList();
+    }
+
+    public SystemStatsGetResponse getSystemStats(){
+        SystemStatsGetResponse response = new SystemStatsGetResponse();
+
+        long totalUsers = userJPARepository.count();
+        List<CandidateJPA> candidateJPAList = candidateJpaRepository.findAll().stream().toList();
+        List<CompanyJPA> companyJPAList = companyJpaRepository.findAll().stream().toList();
+        List<JobJPA> jobJPAList = jobJpaRepository.findAll().stream().toList();
+        List<ApplicationJPA> applicationJPAList = applicationJPARepository.findAll().stream().toList();
+
+        response.setTotal_users((int) totalUsers);
+        response.setTotal_candidates(candidateJPAList.size());
+        response.setTotal_companies(companyJPAList.size());
+        long totalPendingCompaniesLong = companyJPAList.stream().filter(companyJPA -> companyJPA.getStatus() == CompanyStatus.pending).count();
+        response.setPending_companies((int) totalPendingCompaniesLong);
+        long totalActiveJobs = jobJPAList.stream().filter(jobJPA -> jobJPA.getStatus() == JobStatus.active).count();
+        response.setActive_jobs((int) totalActiveJobs);
+        response.setTotal_applications(applicationJPAList.size());
+
+        return response;
+    }
+    public void approveCompany(int companyId) throws Exception {
+        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(()->new BusinessException("công ty này không tồn tại")));
+        if(targetCompany.getCompanyStatus()==CompanyStatus.rejected) throw new BusinessException("công ty này đã bị từ chối từ trước");
+        if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
+            targetCompany.setCompanyStatus(CompanyStatus.approved);
+            companyJpaRepository.save(companyMapper.toJPA(targetCompany));
+        }
+    }
+
+    @Transactional
+    public void rejectCompany(int companyId) throws Exception{
+        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(()->new BusinessException("công ty này không tồn tại")));
+        if(targetCompany.getCompanyStatus()==CompanyStatus.approved) throw new BusinessException("công ty này đã được chấp thuận từ trước");
+        if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
+            targetCompany.setCompanyStatus(CompanyStatus.rejected);
+            companyJpaRepository.save(companyMapper.toJPA(targetCompany));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserGetBasicInfo> getSystemUsers(){
+        return userJPARepository.findAll().stream().map(userJPA -> new UserGetBasicInfo(userMapper.toDomain(userJPA))).toList();
+    }
+
+    @Transactional
+    public void changeUserStatus(int id, UserStatus newStatus) throws BusinessException {
+        User targetUser = userMapper.toDomain(userJPARepository.findById(id).orElseThrow(()-> new BusinessException("tài khoản không tồn tại")));
+        if (targetUser.getRole()== UserRole.admin) throw new BusinessException("tài khoản admin không được phép cập nhật trạng thái");
+        if (newStatus == UserStatus.pending) throw new BusinessException("Không được chuyển về trạng thái chờ xét duyệt");
+        targetUser.setStatus(newStatus);
+        userJPARepository.save(userMapper.toJPA(targetUser));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CandidateGetResponse> getSystemCandidates(){
+        return candidateJpaRepository.findAllWithUserEntity().stream().map(candidateJPA -> new CandidateGetResponse(candidateMapper.toDomain(candidateJPA))).toList();
+    }
+
+    @Transactional
+    public List<JobGetResponse> getSystemJobs(){
+        return jobJpaRepository.getAllWithCompanyCategory().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()))).toList();
+    }
+}

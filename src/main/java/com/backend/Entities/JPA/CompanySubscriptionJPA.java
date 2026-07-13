@@ -1,5 +1,6 @@
 package com.backend.Entities.JPA;
 
+import com.backend.Enums.SubscriptionStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -59,8 +60,9 @@ public class CompanySubscriptionJPA {
 
     @ColumnDefault("'active'")
     @Lob
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private String status;
+    private SubscriptionStatus status;
 
 
 }

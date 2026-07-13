@@ -1,0 +1,101 @@
+package com.backend.Controllers;
+
+import com.backend.Entities.DTO.*;
+import com.backend.Entities.Domain.Company;
+import com.backend.Entities.Domain.Job;
+import com.backend.Entities.Domain.User;
+import com.backend.Entities.JPA.JobJPA;
+import com.backend.Exceptions.BusinessException;
+import com.backend.Repositories.JPA.CompanyJpaRepository;
+import com.backend.Services.CompanyService;
+import com.backend.Services.JobService;
+import com.backend.Utilities.Mapper.CompanyMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+
+@RestController
+@RequiredArgsConstructor
+@Slf4j
+@RequestMapping("/companies")
+class CompanyController {
+    private final CompanyService companyService;
+    private final JobService jobService;
+    private final CompanyMapper companyMapper;
+    private final CompanyJpaRepository companyJpaRepository;
+
+    @GetMapping("/{companyId}")
+    public ResponseEntity<?> getPublicInfo(@PathVariable int companyId) {
+        try {
+            return ResponseEntity.ok(new CompanyGetPublicResponse(companyService.ReadPublicCompanyById(companyId)));
+        } catch (BusinessException e) {
+            log.error("Yêu cầu lấy thông tin công khai của công ty {} không thành công do {}",companyId,e.getMessage());
+            return new ResponseEntity<>("Không thể lấy thông tin công ty do "+e.getMessage(), HttpStatusCode.valueOf(400));
+        } catch (Exception e) {
+            log.error("Gặp lỗi phía server khi đang lấy dữ liệu công ty {} do {}, Stacktrace: {}",companyId,e.getMessage(),e.getStackTrace());
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+
+    @GetMapping("/me/profile")
+    public ResponseEntity<?> getUserCompanyProfile(@AuthenticationPrincipal User user) {
+        try {
+            return ResponseEntity.ok(new CompanyGetPublicResponse(companyService.ReadCompanyByUserId(user.getUserId())));
+        } catch (BusinessException e){
+            log.error("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}", user.getUserId(), e.getMessage());
+            return new ResponseEntity<>("Không thể lấy thông tin công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+        } catch (Exception e){
+            log.warn("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+
+    @PutMapping("/me/profile")
+    public ResponseEntity<?> updateCompany(@RequestBody HashMap<String,Object> input, @AuthenticationPrincipal User user) {
+        CompanyPatchRequest request = new CompanyPatchRequest();
+        AtomicBoolean valid = new AtomicBoolean(true);
+        try {
+            input.forEach((key,value) -> {
+                switch (key) {
+                    case "company_name" -> request.setCompany_name(value);
+                    case "description" -> request.setDescription(value);
+                    case "website" -> request.setWebsite(value);
+                    case "address" -> request.setAddress(value);
+                    case "scale" -> request.setScale(value);
+                    case "tax_code" -> request.setTaxCode(value);
+                    case null, default -> valid.set(false);
+                }
+            });
+            if(!valid.get()) throw new BusinessException("body không hợp lệ");
+            Company newInfo = companyService.UpdateCompany(user,request);
+            return ResponseEntity.ok(new CompanyPatchResponse(new CompanyGetPublicResponse(newInfo)));
+        } catch (BusinessException e){
+            log.error("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}", user.getUserId(), e.getMessage());
+            return new ResponseEntity<>("Không thể cập nhật công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+        } catch (Exception e){
+            log.warn("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+    @PostMapping("/me/avatar")
+    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar) {
+        try {
+            if (newAvatar==null|| newAvatar.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
+            return ResponseEntity.ok(companyService.uploadCandidateAvatar(user,newAvatar));
+        } catch (BusinessException e) {
+            return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(400));
+        } catch (Exception e) {
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+}

@@ -1,9 +1,10 @@
 package com.backend.Controllers;
 
 import com.backend.Entities.DTO.*;
-import com.backend.Entities.Domain.Candidate;
-import com.backend.Entities.Domain.Company;
 import com.backend.Entities.Domain.User;
+import com.backend.Entities.JPA.CandidateJPA;
+import com.backend.Entities.JPA.CompanyJPA;
+import com.backend.Enums.UserOauthProvider;
 import com.backend.Services.CandidateService;
 import com.backend.Services.CompanyService;
 import com.backend.Enums.UserRole;
@@ -11,25 +12,38 @@ import com.backend.Exceptions.BusinessException;
 import com.backend.Services.AuthService;
 import com.backend.Services.UserService;
 import com.backend.Utilities.JwtUtil;
+import com.backend.Utilities.Mapper.CandidateMapper;
+import com.backend.Utilities.Mapper.CompanyMapper;
 import com.cvmanagement.utilities.Validator;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
+import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.stream.Collectors;
 
 @Controller
 @Slf4j
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 class auth {
+    @Autowired
+    private final Environment environment;
     private final AuthService authService;
     private final CompanyService companyService;
     private final UserService userService;
     private final JwtUtil jwtUtil;
     private final CandidateService candidateService;
+    private final CandidateMapper candidateMapper;
+    private final CompanyMapper companyMapper;
 
     @PostMapping("/login")
     public ResponseEntity<?> post(@RequestBody LoginRequest request) throws BusinessException {
@@ -95,19 +109,26 @@ class auth {
     @GetMapping("/me")
     public ResponseEntity<?> getInfo(@RequestHeader("Authorization") String token) {
         try {
+            System.out.println(token);
+            token = token.substring(7);
                 if (!jwtUtil.validateToken(token)) throw new Exception("token không hợp lệ");
                 int userId = jwtUtil.getUserIdFromToken(token);
                 User responseUser = userService.ReadUser(userId);
 
-                Candidate canInfo = null;
-                Company comInfo = null;
+                CandidateJPA canInfo = null;
+                CompanyJPA comInfo = null;
 
                 if (responseUser.getRole().equals(UserRole.candidate)) {
-                    canInfo = candidateService.ReadCandidateByUserId(responseUser.getUserId());
-                    return ResponseEntity.ok(new InfoResponse<Candidate>(responseUser,canInfo));
+                    canInfo = candidateMapper.toJPA(candidateService.ReadCandidateByUserId(responseUser.getUserId()));
+                    canInfo.setUser(null);
+                    return ResponseEntity.ok(new InfoResponse<CandidateJPA>(responseUser,canInfo));
                 } else if (responseUser.getRole().equals(UserRole.company)) {
-                    comInfo = companyService.ReadCompanyByUserId((responseUser.getUserId()));
-                    return ResponseEntity.ok(new InfoResponse<Company>(responseUser,comInfo));
+                    comInfo = companyMapper.toJPA(companyService.ReadCompanyByUserId((responseUser.getUserId())));
+                    comInfo.setUser(null);
+                    return ResponseEntity.ok(new InfoResponse<CompanyJPA>(responseUser,comInfo));
+                } else {
+                    log.error("role trong yêu cầu không hợp lệ");
+                    return new ResponseEntity<>("Request không hợp lệ", HttpStatusCode.valueOf(400));
                 }
         } catch (BusinessException e){
             log.error(e.getMessage());
@@ -116,5 +137,20 @@ class auth {
             log.error(e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
+    }
+
+    @GetMapping("/providers")
+    public ResponseEntity<?> getProviders() {
+        LinkedHashMap<String, Boolean> result = new LinkedHashMap<>();
+        ArrayList<String> currentProviders = Arrays.stream(UserOauthProvider.values()).map(UserOauthProvider::toString).collect(Collectors.toCollection(ArrayList::new));
+        for(String provider:currentProviders){
+            String clientId = environment.getProperty("spring.security.oauth2.client.registration."+provider+".client-id");
+            String clientSecret = environment.getProperty("spring.security.oauth2.client.registration."+provider+".client-secret");
+            boolean value = (clientId != null && !clientId.isBlank()) && //Client id không null
+                    (clientSecret != null && !clientSecret.isBlank()) && //Client secret không null
+                    (clientId.length() > 2 && clientSecret.length() > 2);//Chiều dài tối thiểu của cả hai phải hơn 2
+            result.put(provider, value);
+        }
+        return ResponseEntity.ok(result);
     }
 }

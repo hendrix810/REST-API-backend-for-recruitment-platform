@@ -38,8 +38,15 @@ public class SavedJobJPA {
     private JobJPA job;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "saved_at")
+    @Column(name = "saved_at",insertable = false,updatable = false)
     private Instant savedAt;
 
+    //Object khi tạo một record mới
+    public SavedJobJPA(CandidateJPA candidate, JobJPA job) {
+        this.candidate = candidate;
+        this.job = job;
+    }
 
+    public SavedJobJPA() {
+    }
 }

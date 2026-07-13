@@ -1,5 +1,7 @@
 package com.backend.Entities.JPA;
 
+import com.backend.Enums.PaymentMethod;
+import com.backend.Enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -7,6 +9,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Getter
@@ -33,17 +36,19 @@ public class PaymentJPA {
     private PackageJPA packageField;
 
     @Column(name = "amount", nullable = false)
-    private Integer amount;
+    private BigDecimal amount;
 
     @ColumnDefault("'pending'")
     @Lob
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private String status;
+    private PaymentStatus status;
 
     @ColumnDefault("'demo'")
     @Lob
+    @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false)
-    private String paymentMethod;
+    private PaymentMethod paymentMethod;
 
     @Column(name = "transaction_code", length = 100)
     private String transactionCode;
@@ -55,9 +60,22 @@ public class PaymentJPA {
     @Column(name = "paid_at")
     private Instant paidAt;
 
-    @ColumnDefault("current_timestamp()")
     @Column(name = "created_at")
     private Instant createdAt;
 
+    public PaymentJPA(Integer id, CompanyJPA company, PackageJPA packageField, BigDecimal amount, PaymentStatus status, PaymentMethod paymentMethod, String transactionCode, String note, Instant paidAt, Instant createdAt) {
+        this.id = id;
+        this.company = company;
+        this.packageField = packageField;
+        this.amount = amount;
+        this.status = status;
+        this.paymentMethod = paymentMethod;
+        this.transactionCode = transactionCode;
+        this.note = note;
+        this.paidAt = paidAt;
+        this.createdAt = createdAt;
+    }
 
+    public PaymentJPA() {
+    }
 }

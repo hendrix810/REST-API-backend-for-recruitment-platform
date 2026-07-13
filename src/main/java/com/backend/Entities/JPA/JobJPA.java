@@ -9,6 +9,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -54,10 +55,10 @@ public class JobJPA {
     private String benefits;
 
     @Column(name = "salary_min")
-    private Integer salaryMin;
+    private BigDecimal salaryMin;
 
     @Column(name = "salary_max")
-    private Integer salaryMax;
+    private BigDecimal salaryMax;
 
     @ColumnDefault("0")
     @Column(name = "salary_negotiable", nullable = false)
@@ -66,7 +67,7 @@ public class JobJPA {
     @Column(name = "location")
     private String location;
 
-    @ColumnDefault("'full-time'")
+    @ColumnDefault("'full_time'")
     @Lob
     @Column(name = "job_type", nullable = false)
     @Enumerated(EnumType.STRING)
@@ -93,11 +94,11 @@ public class JobJPA {
     private Integer views;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "created_at")
+    @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "updated_at")
+    @Column(name = "updated_at", insertable = false)
     private Instant updatedAt;
 
     @ColumnDefault("0")

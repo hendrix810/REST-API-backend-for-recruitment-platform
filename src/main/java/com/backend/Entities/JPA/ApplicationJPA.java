@@ -48,12 +48,18 @@ public class ApplicationJPA {
     private ApplicationStatus status;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "applied_at")
+    @Column(name = "applied_at",insertable = false,updatable = false)
     private Instant appliedAt;
 
     @ColumnDefault("current_timestamp()")
-    @Column(name = "updated_at")
+    @Column(name = "updated_at",insertable = false)
     private Instant updatedAt;
 
+    public ApplicationJPA(JobJPA job, CandidateJPA candidate) {
+        this.job = job;
+        this.candidate = candidate;
+    }
 
+    public ApplicationJPA() {
+    }
 }
