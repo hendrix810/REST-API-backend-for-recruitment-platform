@@ -1,4 +1,4 @@
-package com.backend.Entities.DTO;
+package com.backend.Entities.DTO.AuthControllerDTOs;
 
 import com.backend.Entities.Domain.User;
 import com.fasterxml.jackson.annotation.JsonInclude;

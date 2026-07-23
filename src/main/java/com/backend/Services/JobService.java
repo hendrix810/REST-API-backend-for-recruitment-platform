@@ -15,6 +15,14 @@ import com.backend.Enums.JobStatus;
 import com.backend.Enums.JobType;
 import com.backend.Enums.UserRole;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.CompanyService.NotApproved;
+import com.backend.Exceptions.CompanyService.Rejected;
+import com.backend.Exceptions.JobController.DescriptionRequired;
+import com.backend.Exceptions.JobController.InvalidCategory;
+import com.backend.Exceptions.JobController.InvalidJobType;
+import com.backend.Exceptions.JobController.JobNotFound;
+import com.backend.Exceptions.JobController.NotJobOwner;
+import com.backend.Exceptions.JobController.TitleRequired;
 import com.backend.Repositories.JPA.CategoryJpaRepository;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Repositories.JPA.JobJpaRepository;
@@ -27,7 +35,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,18 +51,18 @@ public class JobService {
     private final CompanyMapper companyMapper;
 
     @Transactional
-    public Job CreateJob(Company requestCompany, JobPostRequest newJobRequest) throws Exception {
-        if(requestCompany.getCompanyStatus()== CompanyStatus.pending) throw new BusinessException("bạn chưa được duyệt");
-        if(requestCompany.getCompanyStatus()== CompanyStatus.rejected) throw new BusinessException("bạn không có quyền để làm điều này");
+    public Job CreateJob(Company requestCompany, JobPostRequest newJobRequest) throws BusinessException, Exception {
+        if(requestCompany.getCompanyStatus()== CompanyStatus.pending) throw new NotApproved();
+        if(requestCompany.getCompanyStatus()== CompanyStatus.rejected) throw new Rejected();
 
         Job newJobDomain = new Job();
-        if(newJobRequest.title()==null) throw new BusinessException("title của job không được trống");
+        if(newJobRequest.title()==null) throw new TitleRequired();
         else newJobDomain.setTitle(newJobRequest.title());
-        if(newJobRequest.description() == null) throw new BusinessException("mô tả của job không được để trống");
+        if(newJobRequest.description() == null) throw new DescriptionRequired();
         else newJobDomain.setDescription(newJobRequest.description());
 
         if(newJobRequest.category_id()!=null&&newJobRequest.category_id()!=0){
-            Category targetCategory = categoryMapper.toDomain(categoryJpaRepository.findById(newJobRequest.category_id()).orElseThrow(()-> new BusinessException("danh mục công việc không hợp lệ")));
+            Category targetCategory = categoryMapper.toDomain(categoryJpaRepository.findById(newJobRequest.category_id()).orElseThrow(InvalidCategory::new));
             newJobDomain.setCategory(targetCategory);
         }
 
@@ -73,7 +80,7 @@ public class JobService {
             if (newJobRequest.job_type()==null) newJobDomain.setType(JobType.full_time);
             else newJobDomain.setType(JobType.valueOf(newJobRequest.job_type().toLowerCase()));
         } catch (Exception e) {
-            throw new BusinessException("loại công việc không hợp lệ");
+            throw new InvalidJobType();
         }
 
         newJobDomain.setExperienceLevel(newJobRequest.experience_level());
@@ -85,7 +92,6 @@ public class JobService {
 
         if(newJobRequest.is_vip()==null) newJobDomain.setVip(false);
         else newJobDomain.setVip(newJobRequest.is_vip());
-        //TODO:Thêm hàm check supscription
 
         if(newJobRequest.is_featured()==null) newJobDomain.setFeatured(false);
         else newJobDomain.setFeatured(newJobRequest.is_featured());
@@ -94,16 +100,11 @@ public class JobService {
         return jobMapper.toDomain(jobJpaRepository.saveAndFlush(jobMapper.toJpa(newJobDomain,requestCompany)));
     }
 
-    public JobDetailed ReadJob(int id) throws Exception {
-        JobJPA jpa = jobJpaRepository.findById(id).orElseThrow(()-> new BusinessException("công việc không tồn tại"));
-        try {
-            jpa.setViews(jpa.getViews()+1);
-            jobJpaRepository.save(jpa);
-            return new JobDetailed(jobMapper.toDomain(jpa),companyMapper.toDomain(jpa.getCompany()));
-        } catch (Exception e) {
-            log.error("không thể truy xuất dữ liệu người dùng do {}",e.getMessage());
-            throw new Exception();
-        }
+    public JobDetailed ReadJob(int id) throws JobNotFound, BusinessException {
+        JobJPA jpa = jobJpaRepository.findById(id).orElseThrow(JobNotFound::new);
+        jpa.setViews(jpa.getViews()+1);
+        jobJpaRepository.save(jpa);
+        return new JobDetailed(jobMapper.toDomain(jpa),companyMapper.toDomain(jpa.getCompany()));
     }
 
     public List<JobDetailed> ReadJobsByCompany(int companyId) {
@@ -117,15 +118,15 @@ public class JobService {
     }
 
     @Transactional
-    public JobDetailed UpdateJob(User user, int jobId, JobPatchRequest request) throws Exception {
-        if (user.getRole()!= UserRole.company) throw new BusinessException("bạn không có quyền");
-        JobJPA currJobJPA = jobJpaRepository.findById(jobId).orElseThrow(() -> new BusinessException("công việc này không tồn tại"));
+    public JobDetailed UpdateJob(User user, int jobId, JobPatchRequest request) throws BusinessException, JobNotFound, NotJobOwner, InvalidCategory, Exception {
+        if (user.getRole()!= UserRole.company) throw new BusinessException("bạn không có quyền", 403);
+        JobJPA currJobJPA = jobJpaRepository.findById(jobId).orElseThrow(JobNotFound::new);
         Job currJob = jobMapper.toDomain(currJobJPA);
         Company currCompany = companyMapper.toDomain(currJobJPA.getCompany());
-        if (currCompany.getUserId()!= user.getUserId()) throw new BusinessException("bạn không sở hữu công việc này");
+        if (currCompany.getUserId()!= user.getUserId()) throw new NotJobOwner();
 
         if (request.isCategoryIdProvided()){
-            Category newCategory = categoryMapper.toDomain(categoryJpaRepository.findById(request.getCategoryId()).orElseThrow(() -> new BusinessException("danh mục công việc bạn yêu cầu cập nhật không tồn tại")));
+            Category newCategory = categoryMapper.toDomain(categoryJpaRepository.findById(request.getCategoryId()).orElseThrow(InvalidCategory::new));
             currJob.setCategory(newCategory);
         }
         if (request.isTitleProvided()) currJob.setTitle(request.getTitle());
@@ -148,14 +149,14 @@ public class JobService {
     }
 
     @Transactional
-    public void DeleteJob(int id,User user) throws Exception {
-        JobJPA targetJobJPA = jobJpaRepository.findById(id).orElseThrow(()-> new BusinessException("công việc chưa tồn tại"));
+    public void DeleteJob(int id,User user) throws BusinessException, JobNotFound, NotJobOwner {
+        JobJPA targetJobJPA = jobJpaRepository.findById(id).orElseThrow(JobNotFound::new);
         Job targetJob = jobMapper.toDomain(targetJobJPA);
         Company jobCompany = companyMapper.toDomain(targetJobJPA.getCompany());
         if ((
                 user.getRole()==UserRole.company&&user.getUserId()!=jobCompany.getUserId())||
                 user.getRole()==UserRole.candidate
-        ) throw new BusinessException("bạn không có quyền");
+        ) throw new BusinessException("bạn không có quyền", 403);
         jobJpaRepository.deleteById(id);
     }
 

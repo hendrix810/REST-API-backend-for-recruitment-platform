@@ -1,3 +1,3 @@
-package com.backend.Entities.DTO;
+package com.backend.Entities.DTO.ApplicationController;
 
 public record ApplicationStatusUpdateRequest(String status) {}

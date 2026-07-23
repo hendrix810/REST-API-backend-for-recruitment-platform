@@ -9,6 +9,10 @@ import com.backend.Enums.CandidateGender;
 import com.backend.Enums.UserRole;
 import com.backend.Enums.UserStatus;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.CandidateService.AlreadySaved;
+import com.backend.Exceptions.CandidateService.CandidateNotFound;
+import com.backend.Exceptions.CandidateService.NotCandidate;
+import com.backend.Exceptions.CandidateService.NotSavedAnyJob;
 import com.backend.Repositories.JPA.*;
 import com.backend.Utilities.Mapper.*;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -24,8 +28,8 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.stream.Stream;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -64,54 +68,33 @@ public class CandidateService {
     }
 
     @Transactional
-    public Candidate ReadCandidateByUserId(int userId) throws Exception {
-        CandidateJPA targetJpa = candidateJpaRepository.findByUser_UserId(userId).orElse(null);
-        if(targetJpa==null) throw new BusinessException("không có dữ liệu");
+    public Candidate ReadCandidateByUserId(int userId) throws CandidateNotFound {
+        CandidateJPA targetJpa = candidateJpaRepository.findByUser_UserId(userId).orElseThrow(CandidateNotFound::new);
         return candidateMapper.toDomain(targetJpa);
     }
 
     @Transactional
-    public Candidate ReadCandidate(int id) throws Exception {
-        UserJPA userJpa = userJpaRepository.findById(id).orElse(null);
-        CandidateJPA candidateJpa = candidateJpaRepository.findById(id).orElse(null);
-        if (userJpa == null || candidateJpa == null) {
-            log.error("không thể lấy thông tin user {} do không có record trong db",id);
-            throw new BusinessException("tài khoản không tồn tại");
-        }
+    public Candidate ReadCandidate(int id) throws CandidateNotFound {
+        UserJPA userJpa = userJpaRepository.findById(id).orElseThrow(CandidateNotFound::new);
+        CandidateJPA candidateJpa = candidateJpaRepository.findById(id).orElseThrow(CandidateNotFound::new);
         userJpa.setPassword(null);
         return candidateMapper.toDomain(candidateJpa);
     }
 
-//    public List<Candidate> ReadAllCandidates() {
-//        return candidateJpaRepository.findAll().stream()
-//                .map(cj -> {
-//                    UserJPA uj = userJpaRepository.findById(cj.getUserId()).orElse(null);
-//                    assert uj != null;
-//                    uj.setPassword(null);
-//                    return candidateMapper.toDomain(uj, cj);
-//                })
-//                .collect(Collectors.toList());
-//    }
-
     @Transactional
-    public Candidate UpdateCandidate(CandidateUpdateRequest request,User user) throws Exception {
-        try {
-            Candidate targetCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()-> new BusinessException("người dùng không tồn tại")));
+    public Candidate UpdateCandidate(CandidateUpdateRequest request,User user) throws CandidateNotFound, BusinessException {
+        Candidate targetCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(CandidateNotFound::new));
 
-            if (request.isFullnameProvided()) targetCandidate.setFullname(request.getFull_name());
-            if (request.isPhoneProvided()) targetCandidate.setPhone(request.getPhone());
-            if (request.isAddressProvided()) targetCandidate.setAddress(request.getAddress());
-            if (request.isBirthDateProvided()) targetCandidate.setBirthDate(request.getBirth_date());
-            if (request.isGenderProvided()) targetCandidate.setGender(request.getGender());
-            if (request.isSkillsProvided()) targetCandidate.setSkills(request.getSkills());
-            if (request.isExperienceProvided()) targetCandidate.setExperience(request.getExperience());
-            if (request.isEducationProvided()) targetCandidate.setEducation(request.getEducation());
+        if (request.isFullnameProvided()) targetCandidate.setFullname(request.getFull_name());
+        if (request.isPhoneProvided()) targetCandidate.setPhone(request.getPhone());
+        if (request.isAddressProvided()) targetCandidate.setAddress(request.getAddress());
+        if (request.isBirthDateProvided()) targetCandidate.setBirthDate(request.getBirth_date());
+        if (request.isGenderProvided()) targetCandidate.setGender(request.getGender());
+        if (request.isSkillsProvided()) targetCandidate.setSkills(request.getSkills());
+        if (request.isExperienceProvided()) targetCandidate.setExperience(request.getExperience());
+        if (request.isEducationProvided()) targetCandidate.setEducation(request.getEducation());
 
-            return candidateMapper.toDomain(candidateJpaRepository.saveAndFlush(candidateMapper.toJPA(targetCandidate)));
-        } catch (Exception e) {
-            log.error("không thể cập nhật ứng viên do {}",e.getMessage());
-            throw new Exception();
-        }
+        return candidateMapper.toDomain(candidateJpaRepository.saveAndFlush(candidateMapper.toJPA(targetCandidate)));
     }
 
     @Transactional
@@ -124,24 +107,19 @@ public class CandidateService {
         }
     }
 
-    public String uploadCandidateAvatar(User user, MultipartFile file) throws Exception {
-        if (user.getRole()!=UserRole.candidate) throw new BusinessException("bạn không có quyền");
-        if (file==null) throw new BusinessException("không có ảnh để upload");
-        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()->new BusinessException("bạn không có quyền")));
-        try {
-            requestCandidate.setAvatarUrl(bucketService.uploadAvatar(file,requestCandidate));
-            candidateJpaRepository.saveAndFlush(candidateMapper.toJPA(requestCandidate));
-            return bucketService.getDomain()+requestCandidate.getAvatarUrl();
-        } catch (Exception e) {
-            log.error("Yêu cầu upload avatar không thành công do {}", e.getMessage());
-            throw new Exception(e);
-        }
+    public String uploadCandidateAvatar(User user, MultipartFile file) throws NotCandidate, BusinessException, IOException {
+        if (user.getRole()!=UserRole.candidate) throw new NotCandidate();
+        if (file==null) throw new BusinessException("không có ảnh để upload", 400);
+        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NotCandidate::new));
+        requestCandidate.setAvatarUrl(bucketService.uploadAvatar(file,requestCandidate));
+        candidateJpaRepository.saveAndFlush(candidateMapper.toJPA(requestCandidate));
+        return bucketService.getDomain()+requestCandidate.getAvatarUrl();
     }
 
     @Transactional(readOnly = true)
-    public ArrayList<CandidateApplicationGetResponse> getCandidateApplications(int userId) throws Exception {
+    public ArrayList<CandidateApplicationGetResponse> getCandidateApplications(int userId) throws CandidateNotFound {
         String domain = bucketService.getDomain();
-        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(userId).orElseThrow(()->new BusinessException("người dùng thực hiện việc này không tồn tại")));
+        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(userId).orElseThrow(CandidateNotFound::new));
         ArrayList<CandidateApplicationGetResponse> result = new ArrayList<>();
 
         for (ApplicationJPA applicationJPA:applicationJpaRepository.findByCandidateId(requestCandidate.getId())){
@@ -155,8 +133,8 @@ public class CandidateService {
     }
 
     @Transactional(readOnly = true)
-    public ArrayList<CandidateGetSavedJobResponse> getSavedJob(int userId) throws Exception {
-        Candidate currUser = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(userId).orElseThrow(()->new BusinessException("Người dùng không tồn tại trong hệ thống")));
+    public ArrayList<CandidateGetSavedJobResponse> getSavedJob(int userId) throws CandidateNotFound {
+        Candidate currUser = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(userId).orElseThrow(CandidateNotFound::new));
         ArrayList<SavedJobJPA> savedJobjpaList =  savedJobJpaRepository.getDetailedByCandidate_Id(currUser.getId());
         return savedJobjpaList.stream().map(savedJobJPA -> new
                 CandidateGetSavedJobResponse(
@@ -167,40 +145,30 @@ public class CandidateService {
         ).collect(Collectors.toCollection(ArrayList::new));
     }
 
-
-    //Flow:
-    // - Check xem người dùng có thông tin trong bảng ứng viên không
-    // - Check xem có công việc với jobid không
-    // - Check xem người có lưu công việc đó không
-    // - Lưu công việc
     @Transactional(readOnly = true)
-    public void saveJob(int jobId, User user) throws Exception {
-        JobJPA searchJobJpa = jobJPARepository.findById(jobId).orElseThrow(() -> new BusinessException("không có công việc bạn muốn lưu trong máy chủ"));
-        CandidateJPA requestCandidateJpa = candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()->new BusinessException("bạn không phải là người ứng tuyển"));
-        if(savedJobJpaRepository.existsByCandidateIdAndJobId(requestCandidateJpa.getId(), searchJobJpa.getId()))throw new BusinessException("bạn đã từng lưu công việc này rồi");
+    public void saveJob(int jobId, User user) throws NotCandidate, CandidateNotFound, AlreadySaved, BusinessException {
+        JobJPA searchJobJpa = jobJPARepository.findById(jobId).orElseThrow(() -> new BusinessException("không có công việc bạn muốn lưu trong máy chủ", 404));
+        CandidateJPA requestCandidateJpa = candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(CandidateNotFound::new);
+        if (user.getRole() != UserRole.candidate) throw new NotCandidate();
+        if(savedJobJpaRepository.existsByCandidateIdAndJobId(requestCandidateJpa.getId(), searchJobJpa.getId())) throw new AlreadySaved();
         savedJobJpaRepository.save(new SavedJobJPA(requestCandidateJpa,searchJobJpa));
     }
 
-    //FLow:
-    // - Check xem người dùng có phải ứng viên hoặc có trường thông tin trong bảng ứng viên
-    // - Check xem người dùng đã lưu bất kỳ job nào chưa
-    // - Check xem người dùng đã từng lưu job với job id chưa
-
     @Transactional
-    public void unSavejob(int jobId,User user) throws BusinessException {
+    public void unSavejob(int jobId,User user) throws NotCandidate, NotSavedAnyJob, BusinessException {
         CandidateJPA requestCandidateJPA = null;
-        if (user.getRole() != UserRole.candidate) throw new BusinessException("bạn không phải ứng viên để làm việc này");
-        else requestCandidateJPA = candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(() -> new BusinessException("bạn không phải ứng viên hoặc không có thông tin của bạn để làm việc này"));
+        if (user.getRole() != UserRole.candidate) throw new NotCandidate();
+        else requestCandidateJPA = candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(CandidateNotFound::new);
 
-        if (savedJobJpaRepository.count()==0) throw new BusinessException("bạn chưa lưu công việc nào hết");
+        if (savedJobJpaRepository.count()==0) throw new NotSavedAnyJob();
 
         long deleteCount = savedJobJpaRepository.deleteByCandidateIdAndJobId(requestCandidateJPA.getId(),jobId);
-        if (deleteCount == 0) throw new BusinessException("bạn chưa từng lưu job này");
+        if (deleteCount == 0) throw new BusinessException("bạn chưa từng lưu job này", 400);
     }
 
     @Transactional
-    public String uploadCv(User user, MultipartFile newCv) throws BusinessException, IOException {
-        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()->new BusinessException("bạn không có quyền")));
+    public String uploadCv(User user, MultipartFile newCv) throws NotCandidate, IOException {
+        Candidate requestCandidate = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NotCandidate::new));
         String objectKey = bucketService.uploadCv(newCv,requestCandidate);
         requestCandidate.setCvUrl(objectKey);
         candidateJpaRepository.save(candidateMapper.toJPA(requestCandidate));

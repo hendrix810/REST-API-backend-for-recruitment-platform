@@ -6,10 +6,17 @@ import com.backend.Entities.Domain.Job;
 import com.backend.Entities.Domain.User;
 import com.backend.Entities.JPA.JobJPA;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.CompanyController.AlreadyApproved;
+import com.backend.Exceptions.CompanyController.AlreadyRejected;
+import com.backend.Exceptions.CompanyController.CompanyNotFound;
+import com.backend.Exceptions.CompanyController.NotApproved;
+import com.backend.Exceptions.CompanyController.NotCompany;
+import com.backend.Exceptions.CompanyController.Rejected;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Services.CompanyService;
 import com.backend.Services.JobService;
 import com.backend.Utilities.Mapper.CompanyMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
@@ -35,33 +42,33 @@ class CompanyController {
     private final CompanyJpaRepository companyJpaRepository;
 
     @GetMapping("/{companyId}")
-    public ResponseEntity<?> getPublicInfo(@PathVariable int companyId) {
+    public ResponseEntity<?> getPublicInfo(@PathVariable int companyId, HttpServletRequest detailed) {
         try {
             return ResponseEntity.ok(new CompanyGetPublicResponse(companyService.ReadPublicCompanyById(companyId)));
         } catch (BusinessException e) {
-            log.error("Yêu cầu lấy thông tin công khai của công ty {} không thành công do {}",companyId,e.getMessage());
-            return new ResponseEntity<>("Không thể lấy thông tin công ty do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy thông tin công khai của công ty {} không thành công do {}, vị trí: {}",companyId,e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể lấy thông tin công ty do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error("Gặp lỗi phía server khi đang lấy dữ liệu công ty {} do {}, Stacktrace: {}",companyId,e.getMessage(),e.getStackTrace());
+            log.error("Gặp lỗi phía server khi đang lấy dữ liệu công ty {} do {}, Stacktrace: {}",companyId,e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @GetMapping("/me/profile")
-    public ResponseEntity<?> getUserCompanyProfile(@AuthenticationPrincipal User user) {
+    public ResponseEntity<?> getUserCompanyProfile(@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try {
             return ResponseEntity.ok(new CompanyGetPublicResponse(companyService.ReadCompanyByUserId(user.getUserId())));
         } catch (BusinessException e){
-            log.error("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("Không thể lấy thông tin công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể lấy thông tin công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @PutMapping("/me/profile")
-    public ResponseEntity<?> updateCompany(@RequestBody HashMap<String,Object> input, @AuthenticationPrincipal User user) {
+    public ResponseEntity<?> updateCompany(@RequestBody HashMap<String,Object> input, @AuthenticationPrincipal User user, HttpServletRequest detailed) {
         CompanyPatchRequest request = new CompanyPatchRequest();
         AtomicBoolean valid = new AtomicBoolean(true);
         try {
@@ -80,21 +87,23 @@ class CompanyController {
             Company newInfo = companyService.UpdateCompany(user,request);
             return ResponseEntity.ok(new CompanyPatchResponse(new CompanyGetPublicResponse(newInfo)));
         } catch (BusinessException e){
-            log.error("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("Không thể cập nhật công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể cập nhật công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
     @PostMapping("/me/avatar")
-    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar) {
+    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar, HttpServletRequest detailed) {
         try {
             if (newAvatar==null|| newAvatar.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
             return ResponseEntity.ok(companyService.uploadCandidateAvatar(user,newAvatar));
         } catch (BusinessException e) {
-            return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu upload avatar của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
+            log.error("Yêu cầu upload avatar của {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr(),e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }

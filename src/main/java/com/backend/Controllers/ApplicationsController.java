@@ -1,14 +1,20 @@
 package com.backend.Controllers;
 
-import com.backend.Entities.DTO.ApplicationPostRequest;
-import com.backend.Entities.DTO.ApplicationPostResponse;
-import com.backend.Entities.DTO.ApplicationStatusUpdateRequest;
+import com.backend.Entities.DTO.ApplicationController.ApplicationPostRequest;
+import com.backend.Entities.DTO.ApplicationController.ApplicationPostResponse;
+import com.backend.Entities.DTO.ApplicationController.ApplicationStatusUpdateRequest;
 import com.backend.Entities.Domain.Application;
 import com.backend.Entities.Domain.Company;
 import com.backend.Entities.Domain.User;
 import com.backend.Enums.ApplicationStatus;
 import com.backend.Enums.UserRole;
+import com.backend.Exceptions.ApplicationController.AlreadyApplied;
+import com.backend.Exceptions.ApplicationController.JobClosed;
+import com.backend.Exceptions.ApplicationController.JobExpired;
+import com.backend.Exceptions.ApplicationController.JobNotFound;
+import com.backend.Exceptions.ApplicationController.NoCV;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.NoPermission;
 import com.backend.Repositories.JPA.CandidateJpaRepository;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Repositories.JPA.JobJpaRepository;
@@ -25,6 +31,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.servlet.http.HttpServletRequest;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/applications")
@@ -42,35 +54,36 @@ class ApplicationsController {
     private final CompanyJpaRepository companyJpaRepository;
 
     @PostMapping("/{jobId}")
-    public ResponseEntity<?> newApplyccation (@PathVariable int jobId,@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile cv_file, @RequestParam(required = false) String cover_letter) {
+    public ResponseEntity<?> newApplyccation (@PathVariable int jobId,@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile cv_file, @RequestParam(required = false) String cover_letter, HttpServletRequest detailed) {
         try {
-            if(user.getRole()!=UserRole.candidate) throw new BusinessException("bạn không có quyền");
+            if(user.getRole()!=UserRole.candidate) throw new NoPermission();
             ApplicationPostRequest request = new ApplicationPostRequest(jobId);
-            request.setCandidate(candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()->new BusinessException("bạn không có quyền"))));
+            request.setCandidate(candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new)));
 
             if(cv_file!=null&&!cv_file.isEmpty()) request.setFile(cv_file);
             if(cover_letter!=null&&!cover_letter.isBlank()) request.setCoverLetter(cover_letter);
 
-            log.info("tới service");
             Application application = applicationService.CreateApplication(request);
             return ResponseEntity.ok(new ApplicationPostResponse(application));
         } catch (BusinessException e) {
-            return new ResponseEntity<>("Không thể ứng tuyển do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu ứng tuyển của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể ứng tuyển do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error(e.getMessage());
-            return new ResponseEntity<>("Loõi servẻ", HttpStatusCode.valueOf(500));
+            log.error("Yêu cầu ứng tuyển của {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr(),e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @GetMapping("/job/{job_id}")
-    public ResponseEntity<?> getAppliedCandidate(@PathVariable int job_id,@AuthenticationPrincipal User user) {
+    public ResponseEntity<?> getAppliedCandidate(@PathVariable int job_id,@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try {
             return ResponseEntity.ok(applicationService.getAppliedCandidate(job_id,user));
         } catch (BusinessException e) {
-            return new ResponseEntity<>("Không thể lấy thông tin do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy thông tin ứng tuyển của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể lấy thông tin do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error(e.getMessage());
-            return new ResponseEntity<>("Loõi servẻ", HttpStatusCode.valueOf(500));
+            log.error("Yêu cầu lấy thông tin đơn ứng tuyển của {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr(),e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
@@ -80,7 +93,7 @@ class ApplicationsController {
     }
 
     @PutMapping("/{application_id}/status")
-    public ResponseEntity<?> updatePipeLineForCandidate(@AuthenticationPrincipal User user, @PathVariable int application_id,@RequestBody ApplicationStatusUpdateRequest request) {
+    public ResponseEntity<?> updatePipeLineForCandidate(@AuthenticationPrincipal User user, @PathVariable int application_id,@RequestBody ApplicationStatusUpdateRequest request, HttpServletRequest detailed) {
         try {
             if (user==null) throw new BusinessException("yêu cầu không hợp lệ");
             try {
@@ -93,8 +106,11 @@ class ApplicationsController {
                 throw new BusinessException("yêu cầu không hợp lệ");
             }
         } catch (BusinessException e) {
-            return new ResponseEntity<>("Không thể cập nhật trạng thái vì "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu cập nhật trạng thái ứng viên {} không thành công do {}, vị trí: {}", application_id, e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể cập nhật trạng thái vì "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Yêu cầu cập nhật trạng thái ứng viên {} không thành công do {}, Stacktrace: ", application_id, e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 }
-

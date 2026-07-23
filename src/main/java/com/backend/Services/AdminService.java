@@ -12,11 +12,15 @@ import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.JobStatus;
 import com.backend.Enums.UserRole;
 import com.backend.Enums.UserStatus;
+import com.backend.Exceptions.AdminService.AdminCannotUpdateStatus;
+import com.backend.Exceptions.AdminService.AlreadyApproved;
+import com.backend.Exceptions.AdminService.AlreadyRejected;
+import com.backend.Exceptions.AdminService.CannotChangeToPending;
+import com.backend.Exceptions.AdminService.CompanyNotFound;
 import com.backend.Exceptions.BusinessException;
 import com.backend.Repositories.JPA.*;
 import com.backend.Utilities.Mapper.*;
 import lombok.RequiredArgsConstructor;
-import org.apache.coyote.Response;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,9 +67,9 @@ public class AdminService {
 
         return response;
     }
-    public void approveCompany(int companyId) throws Exception {
-        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(()->new BusinessException("công ty này không tồn tại")));
-        if(targetCompany.getCompanyStatus()==CompanyStatus.rejected) throw new BusinessException("công ty này đã bị từ chối từ trước");
+    public void approveCompany(int companyId) throws BusinessException {
+        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(CompanyNotFound::new));
+        if(targetCompany.getCompanyStatus()==CompanyStatus.rejected) throw new AlreadyRejected();
         if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
             targetCompany.setCompanyStatus(CompanyStatus.approved);
             companyJpaRepository.save(companyMapper.toJPA(targetCompany));
@@ -73,9 +77,9 @@ public class AdminService {
     }
 
     @Transactional
-    public void rejectCompany(int companyId) throws Exception{
-        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(()->new BusinessException("công ty này không tồn tại")));
-        if(targetCompany.getCompanyStatus()==CompanyStatus.approved) throw new BusinessException("công ty này đã được chấp thuận từ trước");
+    public void rejectCompany(int companyId) throws BusinessException {
+        Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(CompanyNotFound::new));
+        if(targetCompany.getCompanyStatus()==CompanyStatus.approved) throw new AlreadyApproved();
         if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
             targetCompany.setCompanyStatus(CompanyStatus.rejected);
             companyJpaRepository.save(companyMapper.toJPA(targetCompany));
@@ -89,9 +93,9 @@ public class AdminService {
 
     @Transactional
     public void changeUserStatus(int id, UserStatus newStatus) throws BusinessException {
-        User targetUser = userMapper.toDomain(userJPARepository.findById(id).orElseThrow(()-> new BusinessException("tài khoản không tồn tại")));
-        if (targetUser.getRole()== UserRole.admin) throw new BusinessException("tài khoản admin không được phép cập nhật trạng thái");
-        if (newStatus == UserStatus.pending) throw new BusinessException("Không được chuyển về trạng thái chờ xét duyệt");
+        User targetUser = userMapper.toDomain(userJPARepository.findById(id).orElseThrow(() -> new BusinessException("tài khoản không tồn tại", 404)));
+        if (targetUser.getRole()== UserRole.admin) throw new AdminCannotUpdateStatus();
+        if (newStatus == UserStatus.pending) throw new CannotChangeToPending();
         targetUser.setStatus(newStatus);
         userJPARepository.save(userMapper.toJPA(targetUser));
     }

@@ -1,4 +1,4 @@
-package com.backend.Entities.DTO;
+package com.backend.Entities.DTO.ApplicationController;
 
 import com.backend.Entities.Domain.Application;
 import com.backend.Entities.Domain.Candidate;

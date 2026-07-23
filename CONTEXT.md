@@ -30,10 +30,10 @@
 │  │UserJPA   │ │Candidate │ │ Company  │ │ JobJPA   │ │ AppJpa │ │
 │  │Repo      │ │JpaRepo   │ │JpaRepo   │ │Repo      │ │Repo    │ │
 │  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────┘ │
-│  ┌──────────┐ ┌──────────┐                                       │
+│  ┌──────────┐ ┌────────__┐                                       │
 │  │Category  │ │ SavedJob │                                       │
 │  │JpaRepo   │ │JpaRepo   │                                       │
-│  └──────────┘ └──────────┘                                       │
+│  └──────────┘ └────────__┘                                       │
 └─────────────────────────────┬────────────────────────────────────┘
                               │ uses
                               ▼
@@ -44,30 +44,30 @@
 │  │(users)   │ │Jpa       │ │Jpa       │ │(jobs)    │ │(apps)  │ │
 │  └──────────┘ │(cand.)   │ │(comp.)   │ └──────────┘ └────────┘ │
 │               └──────────┘ └──────────┘                           │
-│  ┌──────────┐ ┌──────────┐                                       │
+│  ┌────────__┐ ┌────────__┐                                       │
 │  │Category  │ │ SavedJob │                                       │
-│  │Jpa(cat)  │ │Jpa(sv_j)│                                       │
-│  └──────────┘ └──────────┘                                       │
+│  │Jpa(cat)  │ │Jpa(sv_j) │                                       │
+│  └──────────┘ └────────__┘                                       │
 └─────────────────────────────┬────────────────────────────────────┘
                               │ mapped by
                               ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │                    MAPPER LAYER (Utilities/)                      │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│  ┌──────────┐ ┌────────__┐ ┌────────__┐ ┌────────__┐ ┌────────┐ │
 │  │   User   │ │ Candidate│ │ Company  │ │   Job    │ │  App   │ │
 │  │  Mapper  │ │  Mapper  │ │  Mapper  │ │  Mapper  │ │Mapper  │ │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────┘ │
+│  └──────────┘ └────────__┘ └────────__┘ └────────__┘ └────────┘ │
 │  (toJpa / toDomain / merge)                                       │
 └─────────────────────────────┬────────────────────────────────────┘
                               │ converts to/from
                               ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │                    DOMAIN ENTITIES (Entities/Domain/)              │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│  ┌────────__┐ ┌────────__┐ ┌────────__┐ ┌────────__┐ ┌────────┐ │
 │  │   User   │ │ Candidate│ │ Company  │ │   Job    │ │  App   │ │
 │  │          │ │extends   │ │extends   │ │          │ │        │ │
 │  │          │ │  User    │ │  User    │ │          │ │        │ │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────┘ │
+│  └──────────┘ └────────__┘ └────────__┘ └────────__┘ └────────┘ │
 │  (Plain POJOs — Lombok @Getter/@Setter, NO JPA annotations)      │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -81,7 +81,7 @@ src/main/java/com/backend/
 ├── BackendApplication.java                    # Entry point
 ├── Config/
 │   └── SecurityConfig.java                    # BCrypt, stateless session
-├── Controllers/                               # (trống — để dành)
+├── Controllers/                               # REST Controllers
 ├── Entities/
 │   ├── Domain/                                # Domain POJOs (KHÔNG JPA)
 │   │   ├── User.java                          # Base user (userId, email, password, role, status)
@@ -110,6 +110,58 @@ src/main/java/com/backend/
 │   ├── JobType.java                           # full_time, past_time, internship, remote
 │   ├── JobStatus.java                         # active, closed, expired
 │   └── ApplicationStatus.java                 # pending, reviewing, interview, accepted, rejected
+├── Exceptions/
+│   ├── BusinessException.java                 # Base exception with statusCode, isLogged, location
+│   ├── BadRequest.java                        # Generic 400
+│   ├── NoPermission.java                      # Generic 403
+│   ├── AuthController/
+│   │   ├── ExitedEmail.java                   # 400 - email already exists
+│   │   ├── AccountBanned.java                 # 401 - account banned
+│   │   ├── AccountNotExited.java              # 401 - account not found
+│   │   └── InvalidCredential.java             # 401 - invalid credentials
+│   ├── CandidateController/
+│   │   ├── InvalidRequest.java                # 400 - invalid request body
+│   │   ├── NoPermission.java                  # 403 - not a candidate
+│   │   └── NoFileToUpload.java                # 400 - no file provided
+│   ├── CompanyController/
+│   │   ├── NotCompany.java                    # 403 - not a company
+│   │   ├── NotApproved.java                   # 403 - company pending approval
+│   │   ├── Rejected.java                      # 403 - company rejected
+│   │   ├── CompanyNotFound.java               # 404 - company not found
+│   │   ├── AlreadyRejected.java               # 400 - already rejected
+│   │   └── AlreadyApproved.java               # 400 - already approved
+│   ├── JobController/
+│   │   ├── TitleRequired.java                 # 400 - job title required
+│   │   ├── DescriptionRequired.java           # 400 - job description required
+│   │   ├── InvalidCategory.java               # 400 - invalid category
+│   │   ├── InvalidJobType.java                # 400 - invalid job type
+│   │   ├── JobNotFound.java                   # 404 - job not found
+│   │   └── NotJobOwner.java                   # 403 - not job owner
+│   ├── ApplicationController/
+│   │   ├── JobNotFound.java                   # 404 - job not found
+│   │   ├── JobClosed.java                     # 400 - job closed
+│   │   ├── JobExpired.java                    # 400 - job expired
+│   │   ├── AlreadyApplied.java                # 400 - already applied
+│   │   └── NoCV.java                          # 400 - no CV available
+│   ├── CandidateService/
+│   │   ├── CandidateNotFound.java             # 404 - candidate not found
+│   │   ├── AlreadySaved.java                  # 400 - already saved
+│   │   ├── NotCandidate.java                  # 403 - not a candidate
+│   │   └── NotSavedAnyJob.java                # 400 - no saved jobs
+│   ├── CompanyService/
+│   │   ├── CompanyNotFound.java               # 404 - company not found
+│   │   └── NotCompany.java                    # 403 - not a company
+│   ├── JobService/
+│   │   ├── JobNotFound.java                   # 404 - job not found
+│   │   └── NotJobOwner.java                   # 403 - not job owner
+│   ├── AdminService/
+│   │   ├── CompanyAlreadyApproved.java        # 400 - already approved
+│   │   ├── CompanyAlreadyRejected.java        # 400 - already rejected
+│   │   ├── AdminCannotUpdateStatus.java       # 400 - admin cannot update status
+│   │   ├── CannotChangeToPending.java         # 400 - cannot set to pending
+│   │   └── CompanyNotFound.java               # 404 - company not found
+│   └── PaymentService/
+│       └── PackageNotFound.java               # 404 - package not found
 ├── Repositories/
 │   ├── JDBC/                                  # (trống)
 │   └── JPA/                                   # Spring Data JPA interfaces
@@ -191,6 +243,56 @@ src/main/java/com/backend/
 | `ReadAllApplications` | — |
 | `UpdateApplicationStatus` | `id, status` |
 | `DeleteApplication` | `id` |
+
+---
+
+## Exception Handling Pattern
+
+All controllers follow a standardized try/catch pattern:
+
+```java
+try {
+    // Business logic
+    return ResponseEntity.ok(result);
+} catch (BusinessException e) {
+    if (!e.isLogged) log.error("Request from {} failed due to {}, location: {}", 
+        request.getRemoteAddr(), e.getMessage(), e.getLocation());
+    return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+} catch (Exception e) {
+    log.error("Request from {} failed due to {}, Stacktrace: ", 
+        request.getRemoteAddr(), e.getMessage(), e);
+    return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+}
+```
+
+**Key points:**
+- `BusinessException` extends `Exception` (checked exception) with `statusCode`, `isLogged`, and `location()` methods
+- Controllers catch `BusinessException` first, then generic `Exception`
+- Services throw specific exception subclasses (e.g., `JobNotFound`, `InvalidCredential`) which extend `BusinessException`
+- Services **do not** catch and rethrow generic exceptions — they let exceptions propagate to controllers
+- Services only catch and rethrow when adding context or converting exception types
+
+### Exception Hierarchy
+```
+BusinessException (base, checked)
+├── AuthController: ExitedEmail, AccountBanned, AccountNotExited, InvalidCredential
+├── CandidateController: InvalidRequest, NoPermission, NoFileToUpload
+├── CompanyController: NotCompany, NotApproved, Rejected, CompanyNotFound, AlreadyRejected, AlreadyApproved
+├── JobController: TitleRequired, DescriptionRequired, InvalidCategory, InvalidJobType, JobNotFound, NotJobOwner
+├── ApplicationController: JobNotFound, JobClosed, JobExpired, AlreadyApplied, NoCV
+├── CandidateService: CandidateNotFound, AlreadySaved, NotCandidate, NotSavedAnyJob
+├── CompanyService: CompanyNotFound, NotCompany
+├── JobService: JobNotFound, NotJobOwner
+├── AdminService: CompanyAlreadyApproved, CompanyAlreadyRejected, AdminCannotUpdateStatus, CannotChangeToPending, CompanyNotFound
+└── PaymentService: PackageNotFound
+```
+
+### Service Exception Handling
+- Services throw specific BusinessException subclasses directly
+- Services **do not** wrap exceptions in try/catch unless:
+  - Converting one exception type to another
+  - Adding contextual logging before rethrowing
+- Controllers handle all BusinessException catching and logging
 
 ---
 

@@ -10,6 +10,7 @@ import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.PaymentMethod;
 import com.backend.Enums.PaymentStatus;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.PaymentService.PackageNotFound;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Repositories.JPA.CompanySubscriptionJpaRepository;
 import com.backend.Repositories.JPA.PackageJpaRepository;
@@ -47,20 +48,20 @@ public class PaymentService {
     }
 
     @Transactional
-    public PackagePurchaseResponse purchasePackage(PackagePurchaseRequest request, User user) throws Exception {
-        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()-> new BusinessException("bạn không có quyền")));
-        Package requestPackage = packageMapper.toDomain(packageJpaRepository.findById(request.package_id()).orElseThrow(()-> new BusinessException("gói bạn mua không khả dụng")));
-        
-        if(requestCompany.getCompanyStatus()!= CompanyStatus.approved) throw new BusinessException("bạn không có thẩm quyền");
-        if(!requestPackage.isActive()) throw new BusinessException("gói "+requestPackage.getName()+" hiện không khả dụng");
+    public PackagePurchaseResponse purchasePackage(PackagePurchaseRequest request, User user) throws BusinessException {
+        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(() -> new BusinessException("bạn không có quyền", 403)));
+        Package requestPackage = packageMapper.toDomain(packageJpaRepository.findById(request.package_id()).orElseThrow(PackageNotFound::new));
 
-        if(requestPackage.getCode().equalsIgnoreCase("free")||requestPackage.getPrice().equals(BigDecimal.valueOf(0.0))) throw new BusinessException("gói free không cần mua");
+        if(requestCompany.getCompanyStatus()!= CompanyStatus.approved) throw new BusinessException("bạn không có thẩm quyền", 403);
+        if(!requestPackage.isActive()) throw new BusinessException("gói "+requestPackage.getName()+" hiện không khả dụng", 400);
+
+        if(requestPackage.getCode().equalsIgnoreCase("free")||requestPackage.getPrice().equals(BigDecimal.valueOf(0.0))) throw new BusinessException("gói free không cần mua", 400);
 
         PaymentMethod method;
         try {
             method = PaymentMethod.valueOf(request.payment_method().toLowerCase());
         } catch (IllegalArgumentException e) {
-            throw new BusinessException("yêu cầu không hợp lệ");
+            throw new BusinessException("yêu cầu không hợp lệ", 400);
         }
 
         String newTransactionCode = "JL"+ Instant.now().toEpochMilli() + ThreadLocalRandom.current().nextInt(1000,9999);
@@ -79,10 +80,10 @@ public class PaymentService {
                 return new PackagePurchaseResponse(savedPayment,newSubscription);
             }
         } catch (BusinessException e){
-            throw new BusinessException(e.getMessage());
+            throw e;
         } catch (Exception e) {
             log.error("Yêu cầu mua gói thất bại do "+e.getMessage());
-            throw new Exception();
+            throw new BusinessException("Lỗi server", 500);
         }
     }
 }

@@ -9,6 +9,9 @@ import com.backend.Entities.JPA.CandidateJPA;
 import com.backend.Entities.JPA.SavedJobJPA;
 import com.backend.Enums.CandidateGender;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.CandidateController.InvalidRequest;
+import com.backend.Exceptions.CandidateController.NoFileToUpload;
+import com.backend.Exceptions.CandidateController.NoPermission;
 import com.backend.Repositories.JPA.CandidateJpaRepository;
 import com.backend.Services.CandidateService;
 import com.backend.Utilities.JwtUtil;
@@ -16,11 +19,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -37,25 +39,23 @@ class CandidateController {
     private final JwtUtil jwtUtil;
 
     @GetMapping("/me")
-    public ResponseEntity<?> getInfo(@RequestHeader("Authorization") String token) {
-        System.out.println("Nhận yêu cầu thành công");
+    public ResponseEntity<?> getInfo(@RequestHeader("Authorization") String token, HttpServletRequest detailed) {
         try {
-            if(!jwtUtil.validateToken(token.substring(7))) throw new Exception("token không hợp lệ");
+            if(!jwtUtil.validateToken(token.substring(7))) throw new BusinessException("token không hợp lệ");
             int userId = jwtUtil.getUserIdFromToken(token.substring(7));
 
-            System.out.println("Đang lấy dữ liệu");
             return ResponseEntity.ok(new CandidateGetResponse(candidateService.ReadCandidateByUserId(userId)));
         } catch (BusinessException e){
-            log.error(e.getMessage());
-            return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy thông tin ứng viên của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error(e.getMessage(),e);
+            log.error("Yêu cầu lấy thông tin ứng viên của {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr(),e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @PutMapping("/me")
-    public ResponseEntity<?> updateInfo(@RequestBody HashMap<String,Object> input,@AuthenticationPrincipal User user) {
+    public ResponseEntity<?> updateInfo(@RequestBody HashMap<String,Object> input,@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try{
             CandidateUpdateRequest newInfo = new CandidateUpdateRequest();
             AtomicBoolean valid = new AtomicBoolean(true);
@@ -83,91 +83,92 @@ class CandidateController {
             Candidate newCandiate = candidateService.UpdateCandidate(newInfo,user);
             return ResponseEntity.ok(new CandidatePutResponse(newCandiate));
         } catch (BusinessException e){
-            log.error(e.getMessage());
-            return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin ứng viên {} không thành công do {}, vị trí: {}",user.getUserId(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error(e.getMessage(),e);
+            log.error("Yêu cầu cập nhật thông tin ứng viên {} không thành công do {}, Stacktrace: ",user.getUserId(),e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @GetMapping("/me/applications")
-    public ResponseEntity<?> getApplications(@AuthenticationPrincipal User user) {
+    public ResponseEntity<?> getApplications(@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try {
             return ResponseEntity.ok(candidateService.getCandidateApplications(user.getUserId()));
         } catch (BusinessException e){
-            log.error("không thể thực hiện yêu cầu lấy đơn ứng tuyển của user với id {} do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("không thể lấy đơn ứng tuyển của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy đơn ứng tuyển của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("không thể lấy đơn ứng tuyển của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("không thể thực hiện yêu cầu lấy đơn ứng tuyển của user với id {} do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu lấy đơn ứng tuyển của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @GetMapping("/me/saved-jobs")
-    public ResponseEntity<?> getSavedJobs(@AuthenticationPrincipal User user) {
+    public ResponseEntity<?> getSavedJobs(@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try {
             return ResponseEntity.ok(candidateService.getSavedJob(user.getUserId()));
         } catch (BusinessException e){
-            log.error("không thể thực hiện yêu cầu lấy công việc đã lưu của user với id {} do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("không thể lấy công việc đã lưu của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lấy công việc đã lưu của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("không thể lấy công việc đã lưu của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("không thể thực hiện yêu cầu lấy công việc đã lưu của user với id {} do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu lấy công việc đã lưu của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @PostMapping("/me/saved-jobs/{jobId}")
-    public ResponseEntity<?> saveJob(@AuthenticationPrincipal User user, @PathVariable int jobId) {
+    public ResponseEntity<?> saveJob(@AuthenticationPrincipal User user, @PathVariable int jobId, HttpServletRequest detailed) {
         try {
             candidateService.saveJob(jobId,user);
             return new ResponseEntity<>("Đã lưu tin tuyển dụng", HttpStatusCode.valueOf(200));
         } catch (BusinessException e){
-            log.error("không thể thực hiện yêu cầu lưu công việc của user với id {} do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("không thể lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("không thể lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("không thể thực hiện yêu cầu lưu công việc của user với id {} do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu lưu công việc của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @DeleteMapping("/me/saved-jobs/{jobId}")
-    public ResponseEntity<?> unSaveJob(@AuthenticationPrincipal User user, @PathVariable int jobId) {
+    public ResponseEntity<?> unSaveJob(@AuthenticationPrincipal User user, @PathVariable int jobId, HttpServletRequest detailed) {
         try {
             candidateService.unSavejob(jobId,user);
             return ResponseEntity.ok("Bỏ lưu thông tin tuyển dụng thành công");
         } catch (BusinessException e){
-            log.error("không thể thực hiện yêu cầu lấy công việc đã lưu của user với id {} do {}", user.getUserId(), e.getMessage());
-            return new ResponseEntity<>("không thể lấy công việc đã lưu của bạn do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("không thể bỏ lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("không thể thực hiện yêu cầu lấy công việc đã lưu của user với id {} do {}, strack trace: {}",user.getUserId() , e.getMessage(),e.toString());
+            log.warn("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @PostMapping("/me/avatar")
-    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar) {
+    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar, HttpServletRequest detailed) {
         try {
             if (newAvatar==null|| newAvatar.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
             return ResponseEntity.ok(candidateService.uploadCandidateAvatar(user,newAvatar));
         } catch (BusinessException e) {
-            return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu upload avatar của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
+            log.error("Yêu cầu upload avatar của {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr(),e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
 
     @PostMapping("/me/cv")
-    public ResponseEntity<?> uploadCv(@AuthenticationPrincipal User user,@RequestParam(required = false) MultipartFile file) {
+    public ResponseEntity<?> uploadCv(@AuthenticationPrincipal User user,@RequestParam(required = false) MultipartFile file, HttpServletRequest detailed) {
         try {
             if(file==null||file.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
             return ResponseEntity.ok(candidateService.uploadCv(user,file));
         } catch (BusinessException e) {
-            log.error("Yêu cầu upload cv của người dùng {} không thành công do {}",user.getUserId(),e.getMessage());
-
-            return new ResponseEntity<>("Không thể upload cv do " + e.getMessage(), HttpStatusCode.valueOf(400));
+            if(!e.isLogged) log.error("Yêu cầu upload cv của người dùng {} không thành công do {}, vị trí: {}",user.getUserId(),e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể upload cv do " + e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error("Yêu cầu upload cv của người dùng {} không thành công do {}",user.getUserId(),e.getMessage());
+            log.error("Yêu cầu upload cv của người dùng {} không thành công do {}, Stacktrace: ",user.getUserId(),e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
