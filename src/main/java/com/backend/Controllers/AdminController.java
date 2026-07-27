@@ -3,6 +3,7 @@ package com.backend.Controllers;
 import com.backend.Entities.DTO.CategoryPostRequest;
 import com.backend.Entities.DTO.SystemStatsGetResponse;
 import com.backend.Entities.Domain.Company;
+import com.backend.Entities.Domain.Payment;
 import com.backend.Entities.Domain.User;
 import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.UserStatus;
@@ -173,7 +174,7 @@ class AdminController {
             return ResponseEntity.ok("Xóa danh mục công việc thành công");
         } catch (BusinessException e) {
             if(!e.isLogged) log.error("Yêu cầu xóa danh mục công việc {} không thành công do {}, vị trí: {}", category_id, e.getMessage(),e.getLocation());
-            return new ResponseEntity<>("Không thể xóa danh mục công việc do " + e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+            return new ResponseEntity<>("Không thể xóa danh mục công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
             log.error("Yêu cầu xóa danh mục công việc {} không thành công do {}, Stacktrace: ", category_id, e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
@@ -183,6 +184,34 @@ class AdminController {
     @GetMapping("/payments")
     public ResponseEntity<?> getAllPayments() {
         return ResponseEntity.ok(adminService.getAllPayments());
+    }
+
+    @PutMapping("/payments/{paymentId}/approve")
+    public ResponseEntity<?> approvePayment(@PathVariable Integer paymentId) {
+        try{
+            Payment payment = adminService.approvePayment(paymentId);
+            return ResponseEntity.ok(STR."Đã xác nhận thanh toán và kích hoạt gói \{payment.getPaymentPackage().getName().toLowerCase()} cho công ty \{payment.getPaymentCompany().getCompanyName()}.");
+        } catch (BusinessException e) {
+            if(!e.isLogged) log.error("Yêu cầu xét duyệt giao dịch với id {} không thành công do {}, vị trí: {}", paymentId, e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể chấp thuận giao dịch do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+        } catch (Exception e) {
+            log.error("êu cầu xét duyệt giao dịch với id {} không thành công do {}, Stacktrace: ", paymentId, e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+
+    @PutMapping("/payments/{paymentId}/reject")
+    public ResponseEntity<?> rejectPayment(@PathVariable Integer paymentId) {
+        try{
+            Payment payment = adminService.rejectPayment(paymentId);
+            return ResponseEntity.ok(STR."Đã từ chối giao dịch cho \{payment.getPaymentCompany().getCompanyName()}.");
+        } catch (BusinessException e) {
+            if(!e.isLogged) log.error("Yêu cầu từ chối giao dịch với id {} không thành công do {}, vị trí: {}", paymentId, e.getMessage(),e.getLocation());
+            return new ResponseEntity<>("Không thể từ chối giao dịch do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Yêu cầu từ chối giao dịch với id {} không thành công do {}, Stacktrace: ", paymentId, e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
     }
 }
 

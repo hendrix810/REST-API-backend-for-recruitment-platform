@@ -1,19 +1,16 @@
 package com.backend.Services;
 
+import com.backend.Entities.DTO.JobController.GetJobsRequest;
+import com.backend.Entities.DTO.JobController.GetJobsResponse;
 import com.backend.Entities.DTO.JobDetailed;
 import com.backend.Entities.DTO.JobGetResponse;
 import com.backend.Entities.DTO.JobPatchRequest;
 import com.backend.Entities.DTO.JobPostRequest;
-import com.backend.Entities.Domain.Category;
-import com.backend.Entities.Domain.Company;
-import com.backend.Entities.Domain.Job;
-import com.backend.Entities.Domain.User;
+import com.backend.Entities.Domain.*;
 import com.backend.Entities.JPA.CategoryJPA;
+import com.backend.Entities.JPA.CompanySubscriptionJPA;
 import com.backend.Entities.JPA.JobJPA;
-import com.backend.Enums.CompanyStatus;
-import com.backend.Enums.JobStatus;
-import com.backend.Enums.JobType;
-import com.backend.Enums.UserRole;
+import com.backend.Enums.*;
 import com.backend.Exceptions.BusinessException;
 import com.backend.Exceptions.CompanyService.NotApproved;
 import com.backend.Exceptions.CompanyService.Rejected;
@@ -36,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -46,6 +43,7 @@ public class JobService {
     private final JobJpaRepository jobJpaRepository;
     private final CategoryJpaRepository categoryJpaRepository;
     private final CompanyJpaRepository companyJpaRepository;
+    private final PaymentsService paymentsService;
     private final JobMapper jobMapper;
     private final CategoryMapper categoryMapper;
     private final CompanyMapper companyMapper;
@@ -55,6 +53,9 @@ public class JobService {
         if(requestCompany.getCompanyStatus()== CompanyStatus.pending) throw new NotApproved();
         if(requestCompany.getCompanyStatus()== CompanyStatus.rejected) throw new Rejected();
 
+        Subscription companyCurrentSubscription = paymentsService.getCompanySubscription(requestCompany.getUser());
+        if (companyCurrentSubscription.getStatus()== SubscriptionStatus.active) throw new BusinessException("gói đăng ký của bạn đã hết hạn");
+        if (companyCurrentSubscription.getJobPostsUsed()==companyCurrentSubscription.getRequestPackage().getMaxJobPosts()) throw new BusinessException("bạn đã sử dụng hết lượt đăng bài của gói");
         Job newJobDomain = new Job();
         if(newJobRequest.title()==null) throw new TitleRequired();
         else newJobDomain.setTitle(newJobRequest.title());
@@ -163,5 +164,136 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<JobGetResponse> getFeaturedJobs(){
         return jobJpaRepository.findByIsFeaturedTrue().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()))).toList();
+    }
+
+    public GetJobsResponse getAllJobs(GetJobsRequest request){
+        int total;
+        int page;
+        int limit;
+        int total_page;
+
+        if (!request.isLimitProvided()) limit = 10;
+        else limit = request.getLimit();
+
+        if (!request.isPageProvided()) page = 1;
+        else page = request.getPage();
+
+        LinkedHashMap<Job,Company> requestJobs = null;
+
+        if (request.isKeywordProvided()){
+            requestJobs = new LinkedHashMap<>();
+            for (JobJPA jpa: jobJpaRepository.findByKeyword(request.getKeyword())){
+                requestJobs.put(jobMapper.toDomain(jpa), companyMapper.toDomain(jpa.getCompany()));
+            }
+        }
+
+        if (request.isCategory_idProvided()){
+            if (requestJobs==null){
+                requestJobs = new LinkedHashMap<>();
+                for (JobJPA jpa: jobJpaRepository.findAllByCategoryIs(request.getCategory_id())){
+                    requestJobs.put(jobMapper.toDomain(jpa), companyMapper.toDomain(jpa.getCompany()));
+                }
+
+            }else{
+                requestJobs = (LinkedHashMap<Job, Company>) requestJobs.entrySet().stream()
+                        .filter(jobCompanyEntry -> Objects.equals(jobCompanyEntry.getKey().getCategory().getId(), request.getCategory_id()))
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                Map.Entry::getValue,
+                                (oldVal, newVal) -> newVal,
+                                LinkedHashMap::new
+                        ));
+            }
+        }
+
+        if (request.isLocationProvided()){
+            if (requestJobs==null){
+                requestJobs = new LinkedHashMap<>();
+                for (JobJPA jpa: jobJpaRepository.findAllByLocationContainingIgnoreCaseAndStatus((request.getLocation()),JobStatus.active)){
+                    requestJobs.put(jobMapper.toDomain(jpa), companyMapper.toDomain(jpa.getCompany()));
+                }
+
+            }else{
+                requestJobs = (LinkedHashMap<Job, Company>) requestJobs.entrySet().stream()
+                        .filter(jobCompanyEntry -> jobCompanyEntry.getKey().getLocation().equalsIgnoreCase(request.getLocation()))
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                Map.Entry::getValue,
+                                (oldVal, newVal) -> newVal,
+                                LinkedHashMap::new
+                        ));
+            }
+        }
+
+        if (request.isJob_typeProvided()){
+            if (requestJobs==null){
+                requestJobs = new LinkedHashMap<>();
+                for (JobJPA jpa: jobJpaRepository.findAllByJobTypeIsAndStatus((request.getJob_type()),JobStatus.active)){
+                    requestJobs.put(jobMapper.toDomain(jpa), companyMapper.toDomain(jpa.getCompany()));
+                }
+
+            }else{
+                requestJobs = (LinkedHashMap<Job, Company>) requestJobs.entrySet().stream()
+                        .filter(jobCompanyEntry -> jobCompanyEntry.getKey().getType().equals(request.getJob_type()))
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                Map.Entry::getValue,
+                                (oldVal, newVal) -> newVal,
+                                LinkedHashMap::new
+                        ));
+            }
+        }
+
+        if (request.isSalary_minProvided()){
+            if (requestJobs==null){
+                requestJobs = new LinkedHashMap<>();
+                for (JobJPA jpa: jobJpaRepository.findAllBySalaryMinAfterAndStatusIs((BigDecimal.valueOf(request.getSalary_min())),JobStatus.active)){
+                    requestJobs.put(jobMapper.toDomain(jpa), companyMapper.toDomain(jpa.getCompany()));
+                }
+
+            }else{
+                requestJobs = (LinkedHashMap<Job, Company>) requestJobs.entrySet().stream()
+                        .filter(jobCompanyEntry -> jobCompanyEntry.getKey().getSalaryMin().compareTo(BigDecimal.valueOf(request.getSalary_min()))>=0)
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                Map.Entry::getValue,
+                                (oldVal, newVal) -> newVal,
+                                LinkedHashMap::new
+                        ));
+            }
+        }
+
+        if (requestJobs==null) return null;
+
+        total = requestJobs.size();
+        total_page = (int) Math.ceil((double) total / limit);
+//        if (page>total_page) return null;
+        //Sắp xếp lại
+        requestJobs = requestJobs.entrySet().stream()
+                .sorted(Comparator
+                        .comparing((Map.Entry<Job, Company> entry) -> entry.getKey().isVip()).reversed()
+                        .thenComparing(entry -> entry.getKey().getCreatedAt(), Comparator.reverseOrder())
+                )
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (oldVal, newVal) -> newVal,
+                        LinkedHashMap::new
+                ));
+
+        //Cắt theo page, limit
+        if (requestJobs.size()<limit){
+            requestJobs = requestJobs.entrySet().stream()
+                    .skip(Long.parseLong(String.valueOf(page*limit-limit)))
+                    .limit(Long.parseLong(String.valueOf(page*limit)))
+                    .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (oldVal, newVal) -> newVal,
+                        LinkedHashMap::new
+            ));
+        }
+
+        return new GetJobsResponse(requestJobs,total,limit,page,total_page);
     }
 }

@@ -49,7 +49,7 @@ class CompanyController {
             if(!e.isLogged) log.error("Yêu cầu lấy thông tin công khai của công ty {} không thành công do {}, vị trí: {}",companyId,e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy thông tin công ty do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
-            log.error("Gặp lỗi phía server khi đang lấy dữ liệu công ty {} do {}, Stacktrace: {}",companyId,e.getMessage(),e);
+            log.error("Gặp lỗi phía server khi đang lấy dữ liệu công ty {} do {}, Stacktrace:",companyId,e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -62,7 +62,7 @@ class CompanyController {
             if(!e.isLogged) log.error("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy thông tin công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu lấy thông tin công ty của người dùng {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -90,7 +90,7 @@ class CompanyController {
             if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể cập nhật công ty của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu cập nhật thông tin công ty của người dùng {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }

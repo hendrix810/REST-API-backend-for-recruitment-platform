@@ -99,7 +99,7 @@ class CandidateController {
             if(!e.isLogged) log.error("Yêu cầu lấy đơn ứng tuyển của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể lấy đơn ứng tuyển của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy đơn ứng tuyển của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu lấy đơn ứng tuyển của user với id {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -112,7 +112,7 @@ class CandidateController {
             if(!e.isLogged) log.error("Yêu cầu lấy công việc đã lưu của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể lấy công việc đã lưu của bạn do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy công việc đã lưu của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu lấy công việc đã lưu của user với id {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -126,7 +126,7 @@ class CandidateController {
             if(!e.isLogged) log.error("Yêu cầu lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lưu công việc của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu lưu công việc của user với id {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -140,7 +140,7 @@ class CandidateController {
             if(!e.isLogged) log.error("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể bỏ lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }

@@ -40,5 +40,9 @@ public class Job {
         if (domain.getId()==null) this.category = new Category(domain.getName(),domain.getSlug());
         else this.category = new Category(domain.getId(),domain.getName(),domain.getName());
     }
+
+    public Instant getCreatedAtForComparator() {
+        return createdAt;
+    }
 }
 

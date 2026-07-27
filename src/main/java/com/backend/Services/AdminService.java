@@ -3,15 +3,13 @@ package com.backend.Services;
 import com.backend.Entities.DTO.*;
 import com.backend.Entities.Domain.Application;
 import com.backend.Entities.Domain.Company;
+import com.backend.Entities.Domain.Payment;
 import com.backend.Entities.Domain.User;
 import com.backend.Entities.JPA.ApplicationJPA;
 import com.backend.Entities.JPA.CandidateJPA;
 import com.backend.Entities.JPA.CompanyJPA;
 import com.backend.Entities.JPA.JobJPA;
-import com.backend.Enums.CompanyStatus;
-import com.backend.Enums.JobStatus;
-import com.backend.Enums.UserRole;
-import com.backend.Enums.UserStatus;
+import com.backend.Enums.*;
 import com.backend.Exceptions.AdminService.AdminCannotUpdateStatus;
 import com.backend.Exceptions.AdminService.AlreadyApproved;
 import com.backend.Exceptions.AdminService.AlreadyRejected;
@@ -24,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -108,5 +107,28 @@ public class AdminService {
     @Transactional
     public List<JobGetResponse> getSystemJobs(){
         return jobJpaRepository.getAllWithCompanyCategory().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()))).toList();
+    }
+
+    @Transactional
+    public Payment approvePayment(Integer paymentId) throws Exception{
+        Payment targetPayment = paymentMapper.toDomain(paymentJpaRepository.findById(paymentId).orElseThrow(() -> new BusinessException("giao dịch này không tồn tại")));
+        if (targetPayment.getMethod()!=PaymentMethod.demo){
+            if (targetPayment.getStatus().equals(PaymentStatus.completed)&&targetPayment.getPaidAt()!=null) throw new BusinessException("đơn đã được thanh toán từ trước");
+            if (targetPayment.getStatus().equals(PaymentStatus.failed)) throw new BusinessException("giao dịch bị từ chối từ trước");
+        }
+        targetPayment.setStatus(PaymentStatus.completed);
+        targetPayment.setPaidAt(Instant.now());
+        return paymentMapper.toDomain(paymentJpaRepository.save(paymentMapper.toJPA(targetPayment)));
+    }
+
+    @Transactional
+    public Payment rejectPayment(Integer paymentId) throws Exception{
+        Payment targetPayment = paymentMapper.toDomain(paymentJpaRepository.findById(paymentId).orElseThrow(() -> new BusinessException("giao dịch này không tồn tại")));
+        if (targetPayment.getMethod()!=PaymentMethod.demo){
+            if (targetPayment.getStatus().equals(PaymentStatus.completed)&&targetPayment.getPaidAt()!=null) throw new BusinessException("đơn đã được thanh toán từ trước");
+            if (targetPayment.getStatus().equals(PaymentStatus.failed)) throw new BusinessException("giao dịch bị từ chối từ trước");
+        }
+        targetPayment.setStatus(PaymentStatus.failed);
+        return paymentMapper.toDomain(paymentJpaRepository.save(paymentMapper.toJPA(targetPayment)));
     }
 }

@@ -3,13 +3,17 @@ package com.backend.Services;
 import com.backend.Entities.DTO.PackageGetResponse;
 import com.backend.Entities.DTO.PackagePurchaseRequest;
 import com.backend.Entities.DTO.PackagePurchaseResponse;
+import com.backend.Entities.DTO.PaymentGetResponse;
+import com.backend.Entities.DTO.PaymentsController.SubscriptionGetResponse;
 import com.backend.Entities.Domain.*;
 import com.backend.Entities.Domain.Package;
-import com.backend.Entities.JPA.PaymentJPA;
 import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.PaymentMethod;
 import com.backend.Enums.PaymentStatus;
+import com.backend.Enums.UserRole;
 import com.backend.Exceptions.BusinessException;
+import com.backend.Exceptions.CompanyService.NotApproved;
+import com.backend.Exceptions.NoPermission;
 import com.backend.Exceptions.PaymentService.PackageNotFound;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Repositories.JPA.CompanySubscriptionJpaRepository;
@@ -26,13 +30,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PaymentService {
+public class PaymentsService {
     private final CompanySubscriptionJpaRepository companySubscriptionJpaRepository;
     private final PackageJpaRepository packageJpaRepository;
     private final PackageMapper packageMapper;
@@ -86,4 +91,35 @@ public class PaymentService {
             throw new BusinessException("Lỗi server", 500);
         }
     }
+
+    public List<PaymentGetResponse> getMyPayments(User user) throws Exception{
+        if (user.getRole()!= UserRole.company) throw new NoPermission();
+        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
+
+        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
+
+        return paymentJpaRepository.findBy_CompanyID(requestCompany.getId()).stream().map(paymentJPA -> new PaymentGetResponse(paymentMapper.toDomain(paymentJPA))).toList();
+    }
+
+    public List<SubscriptionGetResponse> getMySubscriptions(User user) throws Exception{
+        if (user.getRole()!= UserRole.company) throw new NoPermission();
+        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
+        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
+
+        return companySubscriptionJpaRepository.findAllByCompany_Id(requestCompany.getId()).stream().map(companySubscriptionJPA -> new SubscriptionGetResponse(subscriptionMapper.toDomain(companySubscriptionJPA))).toList();
+    }
+
+    public Subscription getCompanySubscription(User user) throws Exception {
+        if (user.getRole()!= UserRole.company) throw new NoPermission();
+        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
+        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
+
+        return companySubscriptionJpaRepository.findSubscriptionsByCompanyID(requestCompany.getId()).stream()
+                .map(subscriptionMapper::toDomain)
+                .filter(subscription -> subscription.getStartedAt().isBefore(Instant.now()) && subscription.getExpiresAt().isAfter(Instant.now()))
+                .min(Comparator.comparing(Subscription::getStartedAt))
+                .orElse(null);
+    }
+
+
 }

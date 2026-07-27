@@ -1,5 +1,6 @@
 package com.backend.Controllers;
 
+import com.backend.Entities.DTO.JobController.GetJobsRequest;
 import com.backend.Entities.DTO.JobDetailed;
 import com.backend.Entities.DTO.JobGetResponse;
 import com.backend.Entities.DTO.JobPatchRequest;
@@ -18,6 +19,8 @@ import com.backend.Exceptions.JobController.TitleRequired;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Services.JobService;
 import com.backend.Utilities.Mapper.CompanyMapper;
+import com.sun.net.httpserver.HttpServer;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +56,7 @@ class JobController {
             if(!e.isLogged) log.error("Yêu cầu tạo công việc mới của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể tạo công việc mới do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu tạo công việc mới của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu tạo công việc mới của người dùng {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -68,7 +71,7 @@ class JobController {
             if(!e.isLogged) log.error("Yêu cầu lấy danh sách công việc của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy danh sách công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy danh sách công việc của người dùng {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu lấy danh sách công việc của người dùng {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -82,7 +85,7 @@ class JobController {
             if(!e.isLogged) log.error("Yêu cầu lấy thông tin công việc {} không thành công do {}, vị trí: {}", jobId, e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy thông tin công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu lấy thông tin công việc {} không thành công do {}, Stacktrace: {}", jobId , e.getMessage(),e);
+            log.warn("Yêu cầu lấy thông tin công việc {} không thành công do {}, Stacktrace:", jobId , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -124,7 +127,7 @@ class JobController {
             if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin công việc {} không thành công do {}, vị trí: {}", jobId, e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể cập nhật công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu cập nhật thông tin công việc {} không thành công do {}, Stacktrace: {}", jobId , e.getMessage(),e);
+            log.warn("Yêu cầu cập nhật thông tin công việc {} không thành công do {}, Stacktrace:", jobId , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -138,7 +141,7 @@ class JobController {
             if(!e.isLogged) log.error("Yêu cầu xóa công việc {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể xóa công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
-            log.warn("Yêu cầu xóa công việc {} không thành công do {}, Stacktrace: {}",user.getUserId() , e.getMessage(),e);
+            log.warn("Yêu cầu xóa công việc {} không thành công do {}, Stacktrace:",user.getUserId() , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }
@@ -146,5 +149,19 @@ class JobController {
     @GetMapping("/featured")
     public ResponseEntity<?> get(HttpServletRequest detailed) {
         return ResponseEntity.ok(jobService.getFeaturedJobs());
+    }
+
+    @GetMapping("")
+    public ResponseEntity<?> getAllJob(HttpServletRequest detailed, @RequestParam(required = false) String keyword, @RequestParam(required = false) Integer category_id, @RequestParam(required = false) String location, @RequestParam(required = false) String job_type, @RequestParam(required = false) Integer salary_min, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer limit ) {
+        try{
+            GetJobsRequest request = new GetJobsRequest(keyword, category_id, location, job_type, salary_min, page, limit);
+            return ResponseEntity.ok(jobService.getAllJobs(request));
+        } catch (BusinessException e){
+            if(!e.isLogged) log.error("Yêu cầu lấy toàn bộ công việc của ip {} không thành công do {}, vị trí: {}", detailed.getRemoteAddr(), e.getMessage(),e.getLocation());
+            return new ResponseEntity<>(STR."Không thể lấy công việc do \{e.getMessage()}", HttpStatusCode.valueOf(e.getStatusCode()));
+        } catch (Exception e){
+            log.warn("Yêu cầu lấy toàn bộ công việc của ip {} không thành công do {}, Stacktrace: ",detailed.getRemoteAddr() , e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
     }
 }
