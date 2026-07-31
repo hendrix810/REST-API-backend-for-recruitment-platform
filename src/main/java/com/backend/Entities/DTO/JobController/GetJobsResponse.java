@@ -19,15 +19,14 @@ public class GetJobsResponse {
     private int page;
     private int limit;
     private int total_page;
-    public GetJobsResponse(HashMap<Job, Company> requestJobs, Integer total, Integer limit, Integer page, Integer total_page) {
+    public GetJobsResponse(HashMap<Job, Company> requestJobs, Integer total, Integer limit, Integer page, Integer total_page, String domain) {
         this.jobs = new ArrayList<>();
         for (Map.Entry<Job,Company> entry:requestJobs.entrySet()) {
-            this.jobs.add(new JobGetResponse(entry.getKey(),entry.getValue()));
+            this.jobs.add(new JobGetResponse(entry.getKey(),entry.getValue(), domain));
         }
         this.total = total;
         this.page = page;
         this.limit = limit;
         this.total_page = total_page;
-        System.out.println(this.jobs==null);
     }
 }

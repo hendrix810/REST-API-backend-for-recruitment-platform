@@ -10,10 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ApplicationMapper {
 
-    public ApplicationJPA toJPA(Application domain, CandidateJPA canJpa, JobJPA jobJpa) throws RuntimeException {
-        if (canJpa==null) throw new RuntimeException("object jpa candidate không được null");
-        if (jobJpa==null) throw new RuntimeException("object jpa của job không được null");
-
+    public ApplicationJPA toJPA(Application domain, CandidateJPA canJpa, JobJPA jobJpa) {
         ApplicationJPA jpaEntity = new ApplicationJPA();
 
         if(domain.getId()!=0) jpaEntity.setId(domain.getId());
@@ -25,13 +22,15 @@ public class ApplicationMapper {
         jpaEntity.setStatus(domain.getStatus());
         jpaEntity.setAppliedAt(domain.getAppliedAt());
         jpaEntity.setUpdatedAt(domain.getUpdatedAt());
+        jpaEntity.setAiScore(domain.getAiScore());
+        jpaEntity.setAiLabel(domain.getAiLabel());
+        jpaEntity.setAiAnalyzedAt(domain.getAiAnalyzedAt());
+        jpaEntity.setStatusNote(domain.getStatusNote());
 
         return jpaEntity;
     }
 
-    public Application toDomain(ApplicationJPA jpa) throws RuntimeException {
-        if (jpa == null) throw new RuntimeException("object jpa của application không được null");
-
+    public Application toDomain(ApplicationJPA jpa) {
         Application domain = new Application();
 
         domain.setId(jpa.getId());
@@ -42,13 +41,11 @@ public class ApplicationMapper {
         domain.setStatus(jpa.getStatus());
         domain.setAppliedAt(jpa.getAppliedAt());
         domain.setUpdatedAt(jpa.getUpdatedAt());
+        domain.setAiAnalyzedAt(jpa.getAiAnalyzedAt());
+        domain.setAiLabel(jpa.getAiLabel());
+        domain.setAiScore(jpa.getAiScore());
+        domain.setStatusNote(jpa.getStatusNote());
 
         return domain;
-    }
-
-    public void merge(ApplicationJPA jpa, Application domain) {
-        if (domain.getCvUrl() != null) jpa.setCvUrl(domain.getCvUrl());
-        if (domain.getCoverLetter() != null) jpa.setCoverLetter(domain.getCoverLetter());
-        if (domain.getStatus() != null) jpa.setStatus(domain.getStatus());
     }
 }

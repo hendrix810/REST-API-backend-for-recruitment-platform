@@ -154,8 +154,9 @@ class AdminController {
     @PostMapping("/categories")
     public ResponseEntity<?> createNewCategory(@RequestBody CategoryPostRequest request, HttpServletRequest detailed) {
         try {
-            if (request.name() == null || request.name().isBlank()) throw new BusinessException("tên của danh mục mới không được trống");
-            return ResponseEntity.ok(categoryService.CreateCategory(request.name()));
+            if (request.name() == null || request.name().isBlank()) throw new BusinessException("Vui lòng nhập tên ngành nghề.");
+            var category = categoryService.CreateCategory(request.name());
+            return ResponseEntity.status(201).body(java.util.Map.of("message", "Đã thêm ngành nghề mới.", "id", category.getId()));
 
         } catch (BusinessException e) {
             if(!e.isLogged) log.error("Yêu cầu tạo danh mục công việc không thành công do {}, vị trí: {}", e.getMessage(),e.getLocation());
@@ -182,8 +183,16 @@ class AdminController {
     }
 
     @GetMapping("/payments")
-    public ResponseEntity<?> getAllPayments() {
+    public ResponseEntity<?> getAllPayments(@RequestParam(required = false) String status) {
+        if (status != null && !status.isBlank()) {
+            return ResponseEntity.ok(adminService.getAllPaymentsByStatus(status));
+        }
         return ResponseEntity.ok(adminService.getAllPayments());
+    }
+
+    @GetMapping("/revenue")
+    public ResponseEntity<?> getRevenue() {
+        return ResponseEntity.ok(adminService.getRevenue());
     }
 
     @PutMapping("/payments/{paymentId}/approve")

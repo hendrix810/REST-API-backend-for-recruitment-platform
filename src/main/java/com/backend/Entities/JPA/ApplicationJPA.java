@@ -8,6 +8,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Getter
@@ -54,6 +55,20 @@ public class ApplicationJPA {
     @ColumnDefault("current_timestamp()")
     @Column(name = "updated_at",insertable = false)
     private Instant updatedAt;
+
+    // ApplicationJPA.java - thêm vào class
+    @Column(name = "ai_score", precision = 5, scale = 2)
+    private BigDecimal aiScore;
+
+    @Column(name = "ai_label", length = 50)
+    private String aiLabel;
+
+    @Column(name = "ai_analyzed_at")
+    private Instant aiAnalyzedAt;
+
+    @Column(name = "status_note")
+    @Lob
+    private String statusNote;
 
     public ApplicationJPA(JobJPA job, CandidateJPA candidate) {
         this.job = job;

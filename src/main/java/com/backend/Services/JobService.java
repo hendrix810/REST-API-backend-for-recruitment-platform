@@ -22,10 +22,12 @@ import com.backend.Exceptions.JobController.NotJobOwner;
 import com.backend.Exceptions.JobController.TitleRequired;
 import com.backend.Repositories.JPA.CategoryJpaRepository;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
+import com.backend.Repositories.JPA.CompanySubscriptionJpaRepository;
 import com.backend.Repositories.JPA.JobJpaRepository;
 import com.backend.Utilities.Mapper.CategoryMapper;
 import com.backend.Utilities.Mapper.CompanyMapper;
 import com.backend.Utilities.Mapper.JobMapper;
+import com.backend.Utilities.Mapper.SubscriptionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,10 +45,13 @@ public class JobService {
     private final JobJpaRepository jobJpaRepository;
     private final CategoryJpaRepository categoryJpaRepository;
     private final CompanyJpaRepository companyJpaRepository;
+    private final CompanySubscriptionJpaRepository companySubscriptionJpaRepository;
     private final PaymentsService paymentsService;
     private final JobMapper jobMapper;
     private final CategoryMapper categoryMapper;
     private final CompanyMapper companyMapper;
+    private final BucketService bucketService;
+    private final SubscriptionMapper subscriptionMapper;
 
     @Transactional
     public Job CreateJob(Company requestCompany, JobPostRequest newJobRequest) throws BusinessException, Exception {
@@ -54,6 +59,7 @@ public class JobService {
         if(requestCompany.getCompanyStatus()== CompanyStatus.rejected) throw new Rejected();
 
         Subscription companyCurrentSubscription = paymentsService.getCompanySubscription(requestCompany.getUser());
+        if (companyCurrentSubscription==null) throw new BusinessException("bạn đang không đăng ký bất cứ gói nào");
         if (companyCurrentSubscription.getStatus()== SubscriptionStatus.active) throw new BusinessException("gói đăng ký của bạn đã hết hạn");
         if (companyCurrentSubscription.getJobPostsUsed()==companyCurrentSubscription.getRequestPackage().getMaxJobPosts()) throw new BusinessException("bạn đã sử dụng hết lượt đăng bài của gói");
         Job newJobDomain = new Job();
@@ -163,10 +169,20 @@ public class JobService {
 
     @Transactional(readOnly = true)
     public List<JobGetResponse> getFeaturedJobs(){
-        return jobJpaRepository.findByIsFeaturedTrue().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()))).toList();
+        String domain = bucketService.getDomain();
+        return jobJpaRepository.findByIsFeaturedTrue().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()), domain)).toList();
+    }
+
+    public Map<String, Object> checkJobAvailability(int jobId) {
+        java.util.Optional<JobJPA> jobJpaOpt = jobJpaRepository.findById(jobId);
+        if (jobJpaOpt.isEmpty()) return Map.of("exists", false, "active", false);
+        JobJPA jobJpa = jobJpaOpt.get();
+        boolean active = jobJpa.getStatus() == JobStatus.active;
+        return Map.of("exists", true, "active", active, "status", jobJpa.getStatus().toString());
     }
 
     public GetJobsResponse getAllJobs(GetJobsRequest request){
+        String domain = bucketService.getDomain();
         int total;
         int page;
         int limit;
@@ -263,7 +279,13 @@ public class JobService {
             }
         }
 
-        if (requestJobs==null) return null;
+        if (requestJobs==null) {
+            requestJobs = new LinkedHashMap<>();
+            List<JobJPA> jpaList = jobJpaRepository.findAllByStatus(JobStatus.active);
+            for (JobJPA jpa:jpaList){
+                requestJobs.put(jobMapper.toDomain(jpa),companyMapper.toDomain(jpa.getCompany()));
+            }
+        }
 
         total = requestJobs.size();
         total_page = (int) Math.ceil((double) total / limit);
@@ -294,6 +316,6 @@ public class JobService {
             ));
         }
 
-        return new GetJobsResponse(requestJobs,total,limit,page,total_page);
+        return new GetJobsResponse(requestJobs,total,limit,page,total_page, domain);
     }
 }

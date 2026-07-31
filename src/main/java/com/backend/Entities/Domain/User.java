@@ -22,6 +22,8 @@ public class User {
     private String socialAvatar;
     private Instant createdAt;
     private Instant updatedAt;
+    private Instant termsAcceptedAt;
+    private String termsVersion;
 
     //Constructor khi tạo account mới
     public User(String email, String password, UserRole role, UserStatus status) {
@@ -29,6 +31,9 @@ public class User {
         this.password = password;
         this.role = role;
         this.status = status;
+        this.createdAt = Instant.now();
+        this.updatedAt = Instant.now();
+        termsAcceptedAt = Instant.now();
     }
 
     public User(int userId, String email, String password, UserRole role, UserStatus status, Instant createdAt, Instant updatedAt) {

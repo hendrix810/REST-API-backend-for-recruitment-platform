@@ -63,6 +63,24 @@ public class PaymentJPA {
     @Column(name = "created_at")
     private Instant createdAt;
 
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
+    @Column(name = "terms_version", length = 20)
+    private String termsVersion;
+
+    @Column(name = "privacy_version", length = 20)
+    private String privacyVersion;
+
+    @Column(name = "accepted_ip", length = 64)
+    private String acceptedIp;
+
+    @Column(name = "accepted_user_agent", length = 500)
+    private String acceptedUserAgent;
+
     public PaymentJPA(Integer id, CompanyJPA company, PackageJPA packageField, BigDecimal amount, PaymentStatus status, PaymentMethod paymentMethod, String transactionCode, String note, Instant paidAt, Instant createdAt) {
         this.id = id;
         this.company = company;

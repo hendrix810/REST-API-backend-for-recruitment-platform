@@ -7,6 +7,7 @@ import com.backend.Entities.DTO.PaymentGetResponse;
 import com.backend.Entities.DTO.PaymentsController.SubscriptionGetResponse;
 import com.backend.Entities.Domain.*;
 import com.backend.Entities.Domain.Package;
+import com.backend.Entities.JPA.PaymentJPA;
 import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.PaymentMethod;
 import com.backend.Enums.PaymentStatus;
@@ -96,7 +97,7 @@ public class PaymentsService {
         if (user.getRole()!= UserRole.company) throw new NoPermission();
         Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
 
-        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
+//        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
 
         return paymentJpaRepository.findBy_CompanyID(requestCompany.getId()).stream().map(paymentJPA -> new PaymentGetResponse(paymentMapper.toDomain(paymentJPA))).toList();
     }
@@ -106,13 +107,14 @@ public class PaymentsService {
         Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
         if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
 
-        return companySubscriptionJpaRepository.findAllByCompany_Id(requestCompany.getId()).stream().map(companySubscriptionJPA -> new SubscriptionGetResponse(subscriptionMapper.toDomain(companySubscriptionJPA))).toList();
+        return companySubscriptionJpaRepository.findAllByCompany_Id(requestCompany.getId()).stream()
+                .map(companySubscriptionJPA -> new SubscriptionGetResponse(subscriptionMapper.toDomain(companySubscriptionJPA)))
+                .toList();
     }
 
     public Subscription getCompanySubscription(User user) throws Exception {
         if (user.getRole()!= UserRole.company) throw new NoPermission();
         Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
-        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
 
         return companySubscriptionJpaRepository.findSubscriptionsByCompanyID(requestCompany.getId()).stream()
                 .map(subscriptionMapper::toDomain)
@@ -121,5 +123,15 @@ public class PaymentsService {
                 .orElse(null);
     }
 
+    public PaymentGetResponse getPaymentDetail(Integer paymentId, User user) throws Exception {
+        if (user.getRole()!= UserRole.company) throw new NoPermission();
+        Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(NoPermission::new));
+        if (requestCompany.getCompanyStatus()!=CompanyStatus.approved) throw new NotApproved();
 
+        PaymentJPA paymentJpa = paymentJpaRepository.findByIdIncludeCompanyNPackage(paymentId)
+                .orElseThrow(() -> new BusinessException("không tìm thấy đơn thanh toán", 404));
+        if (paymentJpa.getCompany().getId() != requestCompany.getId()) throw new BusinessException("bạn không có quyền", 403);
+
+        return new PaymentGetResponse(paymentMapper.toDomain(paymentJpa));
+    }
 }

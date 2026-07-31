@@ -1,11 +1,13 @@
 package com.backend.Entities.Domain;
 
+import com.backend.Enums.CompanyStatus;
 import com.backend.Enums.PaymentStatus;
 import com.backend.Enums.SubscriptionStatus;
 import com.backend.Exceptions.BusinessException;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Getter
@@ -23,6 +25,16 @@ public class Subscription {
     private SubscriptionStatus status;
 
     public Subscription() {
+    }
+    public Subscription(Company company, Package requestPackage) throws Exception {
+        if (requestPackage.getPrice().equals(BigDecimal.ZERO)){
+            this.company = company;
+            this.requestPackage = requestPackage;
+            this.paymentId = null;
+            this.startedAt = Instant.now();
+            this.expiresAt = Instant.now().plusSeconds(requestPackage.getDurationDays()* 86400L);
+            this.status = SubscriptionStatus.active;
+        }else if (company.getCompanyStatus().equals(CompanyStatus.pending)) throw new BusinessException("công ty chưa được duyệt");
     }
 
     public Subscription(Company company, Package requestPackage, Payment payment) throws Exception {

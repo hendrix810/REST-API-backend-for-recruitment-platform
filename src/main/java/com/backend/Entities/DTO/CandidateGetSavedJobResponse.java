@@ -40,7 +40,7 @@ public class CandidateGetSavedJobResponse {
     public Instant created_at;
     public Instant updated_at;
 
-    public CandidateGetSavedJobResponse(int saved_id, Instant saved_at, Job job, Company com) {
+    public CandidateGetSavedJobResponse(int saved_id, Instant saved_at, Job job, Company com, String domain) {
         this.saved_id = saved_id;
         this.saved_at = saved_at;
         this.job_id = job.getId();
@@ -65,6 +65,6 @@ public class CandidateGetSavedJobResponse {
         this.created_at = job.getCreatedAt();
         this.updated_at = job.getUpdatedAt();
         this.company_name = com.getCompanyName();
-        this.logo_url = com.getLogoUrl();
+        this.logo_url = (com.getLogoUrl() != null && !com.getLogoUrl().isBlank()) ? domain + com.getLogoUrl() : null;
     }
 }

@@ -66,4 +66,9 @@ public class UserJPA {
     @Column(name = "updated_at", insertable = false)
     private Instant updatedAt;
 
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
+    @Column(name = "terms_version", length = 20)
+    private String termsVersion;
 }

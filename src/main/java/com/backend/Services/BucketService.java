@@ -14,9 +14,12 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,6 +31,7 @@ import static com.backend.Enums.UserRole.candidate;
 public class BucketService {
     private final S3Client publicBucket;
     private final S3Client privateBucket;
+    private final S3Presigner privatePresigner;
     private static final String PUBLIC_BUCKET = "recruitmentplatform";
     private static final String PRIVATE_BUCKET = "recruitmentplatformprivate";
 
@@ -44,21 +48,42 @@ public class BucketService {
             @Value("${cloudflare.custom-domain}") String customDomain,
             @Value("${cloudflare.public-development-url}") String pubDevelopmentUrl
             ) {
-        if (customDomain!=null&&!customDomain.isBlank()) this.domain = customDomain;
-        else if (pubDevelopmentUrl != null && !pubDevelopmentUrl.isBlank()) this.domain = pubDevelopmentUrl;
+        if (customDomain!=null&&!customDomain.isBlank()) this.domain = ensureTrailingSlash(customDomain);
+        else if (pubDevelopmentUrl != null && !pubDevelopmentUrl.isBlank()) this.domain = ensureTrailingSlash(pubDevelopmentUrl);
         else throw new RuntimeException("Không có domain, vui lòng thêm vào file .properties");
+
+        AwsBasicCredentials credentials = AwsBasicCredentials.create(accessKey, secretKey);
 
         this.publicBucket = S3Client.builder()
                 .endpointOverride(URI.create(api))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .region(Region.of("auto"))
                 .build();
 
         this.privateBucket = S3Client.builder()
                 .endpointOverride(URI.create(api))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .region(Region.of("auto"))
                 .build();
+
+        this.privatePresigner = S3Presigner.builder()
+                .endpointOverride(URI.create(api))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials))
+                .region(Region.of("auto"))
+                .build();
+    }
+
+    private String ensureTrailingSlash(String url) {
+        return url.endsWith("/") ? url : url + "/";
+    }
+
+    public String generatePresignedUrl(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) return null;
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofMinutes(15))
+                .getObjectRequest(b -> b.bucket(PRIVATE_BUCKET).key(objectKey))
+                .build();
+        return privatePresigner.presignGetObject(presignRequest).url().toString();
     }
 
     public String uploadAvatar(MultipartFile file, Candidate candidate) throws IOException {

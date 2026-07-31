@@ -2,9 +2,8 @@ package com.backend.Services;
 
 import com.backend.Entities.DTO.CompanyGetPublicResponse;
 import com.backend.Entities.DTO.CompanyPatchRequest;
-import com.backend.Entities.Domain.Candidate;
-import com.backend.Entities.Domain.Company;
-import com.backend.Entities.Domain.User;
+import com.backend.Entities.Domain.*;
+import com.backend.Entities.Domain.Package;
 import com.backend.Entities.JPA.CompanyJPA;
 import com.backend.Entities.JPA.UserJPA;
 import com.backend.Enums.CompanyStatus;
@@ -13,9 +12,14 @@ import com.backend.Enums.UserStatus;
 import com.backend.Exceptions.BusinessException;
 import com.backend.Exceptions.CompanyService.CompanyNotFound;
 import com.backend.Exceptions.CompanyService.NotCompany;
+import com.backend.Exceptions.PaymentService.PackageNotFound;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
+import com.backend.Repositories.JPA.CompanySubscriptionJpaRepository;
+import com.backend.Repositories.JPA.PackageJpaRepository;
 import com.backend.Repositories.JPA.UserJpaRepository;
 import com.backend.Utilities.Mapper.CompanyMapper;
+import com.backend.Utilities.Mapper.PackageMapper;
+import com.backend.Utilities.Mapper.SubscriptionMapper;
 import com.backend.Utilities.Mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -33,12 +38,17 @@ import java.util.stream.Collectors;
 public class CompanyService {
     private final UserJpaRepository userJpaRepository;
     private final CompanyJpaRepository companyJpaRepository;
+    private final PaymentsService paymentsService;
     private final CompanyMapper companyMapper;
     private final BucketService bucketService;
     private final UserMapper userMapper;
+    private final PackageJpaRepository packageJpaRepository;
+    private final PackageMapper packageMapper;
+    private final SubscriptionMapper subscriptionMapper;
+    private final CompanySubscriptionJpaRepository companySubscriptionJpaRepository;
 
     @Transactional
-    public Company CreateCompany(String email, String password, String companyName, String taxCode, String address) throws BusinessException {
+    public Company CreateCompany(String email, String password, String companyName, String taxCode, String address) throws Exception {
         Company newCompany = new Company(email,password,UserRole.company,UserStatus.pending,companyName);
         newCompany.setTaxCode(taxCode);
         newCompany.setAddress(address);
@@ -74,11 +84,13 @@ public class CompanyService {
 
     @Transactional(readOnly = true)
     public List<CompanyGetPublicResponse> getCompaniesWithFilter(){
-        return companyJpaRepository.findAllWithUser().stream().map(companyJPA -> new CompanyGetPublicResponse(companyMapper.toDomain(companyJPA))).toList();
+        String domain = bucketService.getDomain();
+        return companyJpaRepository.findAllWithUser().stream().map(companyJPA -> new CompanyGetPublicResponse(companyMapper.toDomain(companyJPA), domain)).toList();
     }
     @Transactional(readOnly = true)
     public List<CompanyGetPublicResponse> getCompaniesWithFilter(CompanyStatus filterStatus){
-        return companyJpaRepository.findAllByStatus(filterStatus).stream().map(companyJPA -> new CompanyGetPublicResponse(companyMapper.toDomain(companyJPA))).toList();
+        String domain = bucketService.getDomain();
+        return companyJpaRepository.findAllByStatus(filterStatus).stream().map(companyJPA -> new CompanyGetPublicResponse(companyMapper.toDomain(companyJPA), domain)).toList();
     }
 
     @Transactional

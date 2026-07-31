@@ -19,7 +19,6 @@ import com.backend.Repositories.JPA.CandidateJpaRepository;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
 import com.backend.Repositories.JPA.JobJpaRepository;
 import com.backend.Services.ApplicationService;
-import com.backend.Services.BucketService;
 import com.backend.Services.JobService;
 import com.backend.Utilities.Mapper.CandidateMapper;
 import com.backend.Utilities.Mapper.CompanyMapper;
@@ -48,7 +47,6 @@ class ApplicationsController {
     private final JobService jobService;
     private final JobMapper jobMapper;
     private final CandidateJpaRepository candidateJpaRepository;
-    private final BucketService bucketService;
     private final CandidateMapper candidateMapper;
     private final CompanyMapper companyMapper;
     private final CompanyJpaRepository companyJpaRepository;
@@ -99,7 +97,7 @@ class ApplicationsController {
             try {
                 ApplicationStatus newStatus = ApplicationStatus.valueOf(request.status());
                 Company requestCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(() -> new BusinessException("bạn không có thẩm quyền")));
-                applicationService.UpdateApplicationStatus(application_id,newStatus,requestCompany);
+                applicationService.UpdateApplicationStatus(application_id,request,requestCompany);
 
                 return ResponseEntity.ok("Đã cập nhật trạng thái ứng viên thành công");
             } catch (IllegalArgumentException e) {
@@ -110,6 +108,20 @@ class ApplicationsController {
             return new ResponseEntity<>("Không thể cập nhật trạng thái vì "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e) {
             log.error("Yêu cầu cập nhật trạng thái ứng viên {} không thành công do {}, Stacktrace: ", application_id, e.getMessage(),e);
+            return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+
+    @GetMapping("/{application_id}/history")
+    public ResponseEntity<?> getApplicationHistory(@PathVariable int application_id, @AuthenticationPrincipal User user, HttpServletRequest detailed) {
+        try {
+            if (user==null) throw new BusinessException("yêu cầu không hợp lệ");
+            return ResponseEntity.ok(applicationService.getApplicationHistory(application_id, user));
+        } catch (BusinessException e) {
+            if(!e.isLogged) log.error("Yêu cầu lấy lịch sử trạng thái đơn {} không thành công do {}, vị trí: {}", application_id, e.getMessage(),e.getLocation());
+            return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
+        } catch (Exception e) {
+            log.error("Yêu cầu lấy lịch sử trạng thái đơn {} không thành công do {}, Stacktrace: ", application_id, e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
         }
     }

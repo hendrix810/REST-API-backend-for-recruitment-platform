@@ -24,11 +24,11 @@ public class ApplicationCandidatesGetResponse {
     private final String avatar_url;
     private final String email;
 
-    public ApplicationCandidatesGetResponse(Application application, Candidate candidate,String domain) {
+    public ApplicationCandidatesGetResponse(Application application, Candidate candidate, String domain, String presignedCvUrl) {
         this.id = application.getId();
         this.job_id = application.getJobId();
         this.candidate_id = application.getCandidateId();
-        this.cv_url = domain+application.getCvUrl();
+        this.cv_url = presignedCvUrl;
         this.cover_letter = application.getCoverLetter();
         this.status = application.getStatus();
         this.applied_at = application.getAppliedAt();
@@ -37,7 +37,7 @@ public class ApplicationCandidatesGetResponse {
         this.phone = candidate.getPhone();
         this.skills = candidate.getSkills();
         this.experience = candidate.getExperience();
-        this.avatar_url = domain+candidate.getAvatarUrl();
+        this.avatar_url = (candidate.getAvatarUrl() != null && !candidate.getAvatarUrl().isBlank()) ? domain + candidate.getAvatarUrl() : null;
         this.email = candidate.getEmail();
     }
 }

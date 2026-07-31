@@ -21,7 +21,9 @@ public record CompanyGetPublicResponse(
     String email
 ) {
 
-    public CompanyGetPublicResponse(Company com) {
-        this(com.getId(), com.getUserId(), com.getCompanyName(), com.getTaxCode(), com.getDescription(), com.getLogoUrl(), com.getWebsite(), com.getAddress(), com.getScale(), com.getCompanyStatus(), com.getCreatedAt(), com.getEmail());
+    public CompanyGetPublicResponse(Company com, String domain) {
+        this(com.getId(), com.getUserId(), com.getCompanyName(), com.getTaxCode(), com.getDescription(),
+             (com.getLogoUrl() != null && !com.getLogoUrl().isBlank()) ? domain + com.getLogoUrl() : null,
+             com.getWebsite(), com.getAddress(), com.getScale(), com.getCompanyStatus(), com.getCreatedAt(), com.getEmail());
     }
 }

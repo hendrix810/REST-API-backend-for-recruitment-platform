@@ -57,4 +57,6 @@ public interface JobJpaRepository extends JpaRepository<JobJPA, Integer> {
     List<JobJPA> findAllByJobTypeIsAndStatus(JobType jobType, JobStatus status);
 
     List<JobJPA>  findAllByLocationContainingIgnoreCaseAndStatus(String location, JobStatus status);
+
+    List<JobJPA> findAllByStatus(JobStatus status);
 }

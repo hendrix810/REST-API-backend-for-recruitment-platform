@@ -13,6 +13,7 @@ import com.backend.Exceptions.CandidateController.InvalidRequest;
 import com.backend.Exceptions.CandidateController.NoFileToUpload;
 import com.backend.Exceptions.CandidateController.NoPermission;
 import com.backend.Repositories.JPA.CandidateJpaRepository;
+import com.backend.Services.BucketService;
 import com.backend.Services.CandidateService;
 import com.backend.Utilities.JwtUtil;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -37,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 class CandidateController {
     private final CandidateService candidateService;
     private final JwtUtil jwtUtil;
+    private final BucketService bucketService;
 
     @GetMapping("/me")
     public ResponseEntity<?> getInfo(@RequestHeader("Authorization") String token, HttpServletRequest detailed) {
@@ -44,7 +47,10 @@ class CandidateController {
             if(!jwtUtil.validateToken(token.substring(7))) throw new BusinessException("token không hợp lệ");
             int userId = jwtUtil.getUserIdFromToken(token.substring(7));
 
-            return ResponseEntity.ok(new CandidateGetResponse(candidateService.ReadCandidateByUserId(userId)));
+            Candidate candidate = candidateService.ReadCandidateByUserId(userId);
+            String domain = bucketService.getDomain();
+            String presignedCvUrl = bucketService.generatePresignedUrl(candidate.getCvUrl());
+            return ResponseEntity.ok(new CandidateGetResponse(candidate, domain, presignedCvUrl));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu lấy thông tin ứng viên của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
             return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -62,16 +68,18 @@ class CandidateController {
 
             try {
                 input.forEach((key, value) -> {
-                    switch (key) {
-                        case "full_name" -> newInfo.setFull_name((String) value);
-                        case "phone" -> newInfo.setPhone((String) value);
-                        case "address" -> newInfo.setAddress((String) value);
-                        case "birth_date" -> newInfo.setBirth_date(LocalDate.parse(value.toString()));
-                        case "gender" -> newInfo.setGender(CandidateGender.valueOf(value.toString()));
-                        case "skills" -> newInfo.setSkills((String) value);
-                        case "experience" -> newInfo.setExperience((String) value);
-                        case "education" -> newInfo.setEducation((String) value);
-                        case null, default -> valid.set(false);
+                    if (value!=null) {
+                        switch (key) {
+                            case "full_name" -> newInfo.setFull_name((String) value);
+                            case "phone" -> newInfo.setPhone((String) value);
+                            case "address" -> newInfo.setAddress((String) value);
+                            case "birth_date" -> newInfo.setBirth_date(LocalDate.parse(value.toString()));
+                            case "gender" -> newInfo.setGender(CandidateGender.valueOf(value.toString()));
+                            case "skills" -> newInfo.setSkills((String) value);
+                            case "experience" -> newInfo.setExperience((String) value);
+                            case "education" -> newInfo.setEducation((String) value);
+                            case null, default -> valid.set(false);
+                        }
                     }
                 });
                 if(!valid.get()) throw new BusinessException("body không hợp lệ");
@@ -81,7 +89,9 @@ class CandidateController {
             }
 
             Candidate newCandiate = candidateService.UpdateCandidate(newInfo,user);
-            return ResponseEntity.ok(new CandidatePutResponse(newCandiate));
+            String domain = bucketService.getDomain();
+            String presignedCvUrl = bucketService.generatePresignedUrl(newCandiate.getCvUrl());
+            return ResponseEntity.ok(new CandidatePutResponse(newCandiate, domain, presignedCvUrl));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin ứng viên {} không thành công do {}, vị trí: {}",user.getUserId(),e.getMessage(),e.getLocation());
             return new ResponseEntity<>(e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -121,7 +131,7 @@ class CandidateController {
     public ResponseEntity<?> saveJob(@AuthenticationPrincipal User user, @PathVariable int jobId, HttpServletRequest detailed) {
         try {
             candidateService.saveJob(jobId,user);
-            return new ResponseEntity<>("Đã lưu tin tuyển dụng", HttpStatusCode.valueOf(200));
+            return ResponseEntity.ok(Map.of("message", "Đã lưu tin tuyển dụng!"));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -135,7 +145,7 @@ class CandidateController {
     public ResponseEntity<?> unSaveJob(@AuthenticationPrincipal User user, @PathVariable int jobId, HttpServletRequest detailed) {
         try {
             candidateService.unSavejob(jobId,user);
-            return ResponseEntity.ok("Bỏ lưu thông tin tuyển dụng thành công");
+            return ResponseEntity.ok(Map.of("message", "Đã bỏ lưu tin tuyển dụng."));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu bỏ lưu công việc của user với id {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("không thể bỏ lưu công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -146,10 +156,11 @@ class CandidateController {
     }
 
     @PostMapping("/me/avatar")
-    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile newAvatar, HttpServletRequest detailed) {
+    public ResponseEntity<?> uploadAvatar(@AuthenticationPrincipal User user, @RequestParam(required = false) MultipartFile avatar, HttpServletRequest detailed) {
         try {
-            if (newAvatar==null|| newAvatar.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
-            return ResponseEntity.ok(candidateService.uploadCandidateAvatar(user,newAvatar));
+            if (avatar==null|| avatar.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
+            String avatarUrl = candidateService.uploadCandidateAvatar(user,avatar);
+            return ResponseEntity.ok(Map.of("message", "Cập nhật ảnh đại diện thành công", "avatar_url", avatarUrl));
         } catch (BusinessException e) {
             if(!e.isLogged) log.error("Yêu cầu upload avatar của {} không thành công do {}, vị trí: {}",detailed.getRemoteAddr(),e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể upload avatar do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -160,10 +171,10 @@ class CandidateController {
     }
 
     @PostMapping("/me/cv")
-    public ResponseEntity<?> uploadCv(@AuthenticationPrincipal User user,@RequestParam(required = false) MultipartFile file, HttpServletRequest detailed) {
+    public ResponseEntity<?> uploadCv(@AuthenticationPrincipal User user,@RequestParam(required = false) MultipartFile cv, HttpServletRequest detailed) {
         try {
-            if(file==null||file.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
-            return ResponseEntity.ok(candidateService.uploadCv(user,file));
+            if(cv==null||cv.isEmpty()) throw new BusinessException("yêu cầu không hợp lệ");
+            return ResponseEntity.ok(candidateService.uploadCv(user,cv));
         } catch (BusinessException e) {
             if(!e.isLogged) log.error("Yêu cầu upload cv của người dùng {} không thành công do {}, vị trí: {}",user.getUserId(),e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể upload cv do " + e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));

@@ -126,7 +126,8 @@ public class CandidateService {
             Application application = applicationMapper.toDomain(applicationJPA);
             Job job = jobMapper.toDomain(applicationJPA.getJob());
             Company company = companyMapper.toDomain(applicationJPA.getJob().getCompany());
-            result.add(new CandidateApplicationGetResponse(application,job,company,domain));
+            String presignedCvUrl = bucketService.generatePresignedUrl(applicationJPA.getCvUrl());
+            result.add(new CandidateApplicationGetResponse(application,job,company,domain,presignedCvUrl));
         }
 
         return result;
@@ -134,6 +135,7 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public ArrayList<CandidateGetSavedJobResponse> getSavedJob(int userId) throws CandidateNotFound {
+        String domain = bucketService.getDomain();
         Candidate currUser = candidateMapper.toDomain(candidateJpaRepository.findByUser_UserId(userId).orElseThrow(CandidateNotFound::new));
         ArrayList<SavedJobJPA> savedJobjpaList =  savedJobJpaRepository.getDetailedByCandidate_Id(currUser.getId());
         return savedJobjpaList.stream().map(savedJobJPA -> new
@@ -141,7 +143,8 @@ public class CandidateService {
                         savedJobJPA.getId(),
                         savedJobJPA.getSavedAt(),
                 jobMapper.toDomain(savedJobJPA.getJob()),
-                companyMapper.toDomain(savedJobJPA.getJob().getCompany()))
+                companyMapper.toDomain(savedJobJPA.getJob().getCompany()),
+                domain)
         ).collect(Collectors.toCollection(ArrayList::new));
     }
 

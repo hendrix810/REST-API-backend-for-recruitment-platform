@@ -18,6 +18,8 @@ public class UserMapper {
         jpa.setStatus(domain.getStatus());
         jpa.setCreatedAt(domain.getCreatedAt());
         jpa.setUpdatedAt(domain.getUpdatedAt());
+        jpa.setTermsAcceptedAt(domain.getTermsAcceptedAt());
+        jpa.setTermsVersion(domain.getTermsVersion());
         return jpa;
     }
 
@@ -32,6 +34,8 @@ public class UserMapper {
         domain.setStatus(jpa.getStatus());
         domain.setCreatedAt(jpa.getCreatedAt());
         domain.setUpdatedAt(jpa.getUpdatedAt());
+        domain.setTermsAcceptedAt(jpa.getTermsAcceptedAt());
+        domain.setTermsVersion(jpa.getTermsVersion());
         return domain;
     }
 

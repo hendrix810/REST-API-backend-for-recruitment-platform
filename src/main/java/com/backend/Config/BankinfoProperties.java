@@ -8,7 +8,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Setter
 @ConfigurationProperties(prefix = "bankinfo")
 public class BankinfoProperties {
-    private String bank;
+    private String bank_id;
+    private String bank_name;
     private String account_number;
     private String account_name;
+    private String bank_branch;
+    private String qr_template;
 }

@@ -8,7 +8,9 @@ import com.backend.Entities.Domain.User;
 import com.backend.Entities.JPA.ApplicationJPA;
 import com.backend.Entities.JPA.CandidateJPA;
 import com.backend.Entities.JPA.CompanyJPA;
+import com.backend.Entities.JPA.CompanySubscriptionJPA;
 import com.backend.Entities.JPA.JobJPA;
+import com.backend.Entities.JPA.PaymentJPA;
 import com.backend.Enums.*;
 import com.backend.Exceptions.AdminService.AdminCannotUpdateStatus;
 import com.backend.Exceptions.AdminService.AlreadyApproved;
@@ -40,10 +42,18 @@ public class AdminService {
     private final ApplicationMapper applicationMapper;
     private final PaymentJpaRepository paymentJpaRepository;
     private final PaymentMapper paymentMapper;
+    private final BucketService bucketService;
+    private final CompanySubscriptionJpaRepository companySubscriptionJpaRepository;
+    private final PackageJpaRepository packageJpaRepository;
 
     @Transactional(readOnly = true)
     public List<PaymentGetResponse> getAllPayments(){
         return paymentJpaRepository.findAllIncludeCompanyNPackage().stream().map(paymentJPA -> new PaymentGetResponse(paymentMapper.toDomain(paymentJPA))).toList();
+    }
+
+    public List<PaymentGetResponse> getAllPaymentsByStatus(String status){
+        PaymentStatus paymentStatus = PaymentStatus.valueOf(status);
+        return paymentJpaRepository.findAllByStatusIncludeCompanyNPackage(paymentStatus).stream().map(paymentJPA -> new PaymentGetResponse(paymentMapper.toDomain(paymentJPA))).toList();
     }
 
     public SystemStatsGetResponse getSystemStats(){
@@ -60,6 +70,7 @@ public class AdminService {
         response.setTotal_companies(companyJPAList.size());
         long totalPendingCompaniesLong = companyJPAList.stream().filter(companyJPA -> companyJPA.getStatus() == CompanyStatus.pending).count();
         response.setPending_companies((int) totalPendingCompaniesLong);
+        response.setTotal_jobs(jobJPAList.size());
         long totalActiveJobs = jobJPAList.stream().filter(jobJPA -> jobJPA.getStatus() == JobStatus.active).count();
         response.setActive_jobs((int) totalActiveJobs);
         response.setTotal_applications(applicationJPAList.size());
@@ -68,21 +79,15 @@ public class AdminService {
     }
     public void approveCompany(int companyId) throws BusinessException {
         Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(CompanyNotFound::new));
-        if(targetCompany.getCompanyStatus()==CompanyStatus.rejected) throw new AlreadyRejected();
-        if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
-            targetCompany.setCompanyStatus(CompanyStatus.approved);
-            companyJpaRepository.save(companyMapper.toJPA(targetCompany));
-        }
+        targetCompany.setCompanyStatus(CompanyStatus.approved);
+        companyJpaRepository.save(companyMapper.toJPA(targetCompany));
     }
 
     @Transactional
     public void rejectCompany(int companyId) throws BusinessException {
         Company targetCompany = companyMapper.toDomain(companyJpaRepository.findById(companyId).orElseThrow(CompanyNotFound::new));
-        if(targetCompany.getCompanyStatus()==CompanyStatus.approved) throw new AlreadyApproved();
-        if(targetCompany.getCompanyStatus()==CompanyStatus.pending){
-            targetCompany.setCompanyStatus(CompanyStatus.rejected);
-            companyJpaRepository.save(companyMapper.toJPA(targetCompany));
-        }
+        targetCompany.setCompanyStatus(CompanyStatus.rejected);
+        companyJpaRepository.save(companyMapper.toJPA(targetCompany));
     }
 
     @Transactional(readOnly = true)
@@ -101,12 +106,14 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public List<CandidateGetResponse> getSystemCandidates(){
-        return candidateJpaRepository.findAllWithUserEntity().stream().map(candidateJPA -> new CandidateGetResponse(candidateMapper.toDomain(candidateJPA))).toList();
+        String domain = bucketService.getDomain();
+        return candidateJpaRepository.findAllWithUserEntity().stream().map(candidateJPA -> new CandidateGetResponse(candidateMapper.toDomain(candidateJPA), domain, bucketService.generatePresignedUrl(candidateJPA.getCvUrl()))).toList();
     }
 
     @Transactional
     public List<JobGetResponse> getSystemJobs(){
-        return jobJpaRepository.getAllWithCompanyCategory().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()))).toList();
+        String domain = bucketService.getDomain();
+        return jobJpaRepository.getAllWithCompanyCategory().stream().map(jobJPA -> new JobGetResponse(jobMapper.toDomain(jobJPA),companyMapper.toDomain(jobJPA.getCompany()), domain)).toList();
     }
 
     @Transactional
@@ -130,5 +137,58 @@ public class AdminService {
         }
         targetPayment.setStatus(PaymentStatus.failed);
         return paymentMapper.toDomain(paymentJpaRepository.save(paymentMapper.toJPA(targetPayment)));
+    }
+
+    @Transactional(readOnly = true)
+    public RevenueGetResponse getRevenue() {
+        RevenueGetResponse response = new RevenueGetResponse();
+
+        List<PaymentJPA> completedPayments = paymentJpaRepository.findAllIncludeCompanyNPackage().stream()
+                .filter(p -> p.getStatus() == PaymentStatus.completed)
+                .toList();
+
+        response.setTotalRevenue(completedPayments.stream()
+                .map(PaymentJPA::getAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add));
+
+        java.time.Instant now = java.time.Instant.now();
+        java.time.Instant monthStart = now.minus(30, java.time.temporal.ChronoUnit.DAYS);
+        response.setMonthRevenue(completedPayments.stream()
+                .filter(p -> p.getPaidAt() != null && p.getPaidAt().isAfter(monthStart))
+                .map(PaymentJPA::getAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add));
+
+        response.setActiveSubscriptions((int) companySubscriptionJpaRepository.findAll().stream()
+                .filter(s -> s.getStatus() == SubscriptionStatus.active && s.getExpiresAt().isAfter(now))
+                .count());
+
+        response.setPendingPayments((int) paymentJpaRepository.findAll().stream()
+                .filter(p -> p.getStatus() == PaymentStatus.pending)
+                .count());
+
+        java.util.Map<String, RevenueGetResponse.MonthlyRevenue> monthlyMap = new java.util.LinkedHashMap<>();
+        completedPayments.stream()
+                .filter(p -> p.getPaidAt() != null && p.getPaidAt().isAfter(now.minus(180, java.time.temporal.ChronoUnit.DAYS)))
+                .forEach(p -> {
+                    String month = p.getPaidAt().atZone(java.time.ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1).toString();
+                    monthlyMap.computeIfAbsent(month, k -> new RevenueGetResponse.MonthlyRevenue(k, java.math.BigDecimal.ZERO, 0));
+                    RevenueGetResponse.MonthlyRevenue mr = monthlyMap.get(month);
+                    mr.setRevenue(mr.getRevenue().add(p.getAmount()));
+                    mr.setCount(mr.getCount() + 1);
+                });
+        response.setMonthlyRevenue(new java.util.ArrayList<>(monthlyMap.values()));
+
+        java.util.Map<String, RevenueGetResponse.PackageRevenue> packageMap = new java.util.LinkedHashMap<>();
+        completedPayments.forEach(p -> {
+            String pkgName = p.getPackageField().getName();
+            String pkgCode = p.getPackageField().getCode();
+            packageMap.computeIfAbsent(pkgCode, k -> new RevenueGetResponse.PackageRevenue(pkgName, pkgCode, 0, java.math.BigDecimal.ZERO));
+            RevenueGetResponse.PackageRevenue pr = packageMap.get(pkgCode);
+            pr.setRevenue(pr.getRevenue().add(p.getAmount()));
+            pr.setCount(pr.getCount() + 1);
+        });
+        response.setByPackage(new java.util.ArrayList<>(packageMap.values()));
+
+        return response;
     }
 }

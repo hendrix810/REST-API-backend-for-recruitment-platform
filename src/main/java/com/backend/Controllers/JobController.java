@@ -6,6 +6,7 @@ import com.backend.Entities.DTO.JobGetResponse;
 import com.backend.Entities.DTO.JobPatchRequest;
 import com.backend.Entities.DTO.JobPostRequest;
 import com.backend.Entities.Domain.Company;
+import com.backend.Entities.Domain.Job;
 import com.backend.Entities.Domain.User;
 import com.backend.Enums.JobStatus;
 import com.backend.Enums.JobType;
@@ -17,6 +18,7 @@ import com.backend.Exceptions.JobController.JobNotFound;
 import com.backend.Exceptions.JobController.NotJobOwner;
 import com.backend.Exceptions.JobController.TitleRequired;
 import com.backend.Repositories.JPA.CompanyJpaRepository;
+import com.backend.Services.BucketService;
 import com.backend.Services.JobService;
 import com.backend.Utilities.Mapper.CompanyMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -26,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +37,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -45,13 +49,15 @@ class JobController {
     private final CompanyMapper companyMapper;
     private final CompanyJpaRepository companyJpaRepository;
     private final JobService jobService;
+    private final BucketService bucketService;
 
     @PostMapping("")
     public ResponseEntity<?> post(@RequestBody JobPostRequest request,@AuthenticationPrincipal User user, HttpServletRequest detailed) {
         try{
             Company requestCompanyProfile = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(()-> new BusinessException("bạn không phải là công ty")));
-            jobService.CreateJob(requestCompanyProfile,request);
-            return ResponseEntity.ok("thành công");
+            Job newJob = jobService.CreateJob(requestCompanyProfile,request);
+            String domain = bucketService.getDomain();
+            return ResponseEntity.status(201).body(Map.of("message", "Đăng tin tuyển dụng thành công!", "job", new JobGetResponse(newJob, requestCompanyProfile, domain)));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu tạo công việc mới của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể tạo công việc mới do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -66,7 +72,8 @@ class JobController {
         try {
             Company targetCompany = companyMapper.toDomain(companyJpaRepository.findByUser_UserId(user.getUserId()).orElseThrow(() -> new BusinessException("bạn không phải là công ty")));
             List<JobDetailed> result = jobService.ReadJobsByCompany(targetCompany.getId());
-            return ResponseEntity.ok(result.stream().map(jobDetailed -> new JobGetResponse(jobDetailed.getJob(), jobDetailed.getCom())).collect(Collectors.toCollection(ArrayList::new)));
+            String domain = bucketService.getDomain();
+            return ResponseEntity.ok(result.stream().map(jobDetailed -> new JobGetResponse(jobDetailed.getJob(), jobDetailed.getCom(), domain)).collect(Collectors.toCollection(ArrayList::new)));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu lấy danh sách công việc của người dùng {} không thành công do {}, vị trí: {}", user.getUserId(), e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy danh sách công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
@@ -80,13 +87,23 @@ class JobController {
     public ResponseEntity<?> getJob(@PathVariable int jobId, HttpServletRequest detailed) {
         try {
             JobDetailed result = jobService.ReadJob(jobId);
-            return ResponseEntity.ok(new JobGetResponse(result.getJob(),result.getCom()));
+            String domain = bucketService.getDomain();
+            return ResponseEntity.ok(new JobGetResponse(result.getJob(),result.getCom(), domain));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu lấy thông tin công việc {} không thành công do {}, vị trí: {}", jobId, e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể lấy thông tin công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));
         } catch (Exception e){
             log.warn("Yêu cầu lấy thông tin công việc {} không thành công do {}, Stacktrace:", jobId , e.getMessage(),e);
             return new ResponseEntity<>("Lỗi server", HttpStatusCode.valueOf(500));
+        }
+    }
+
+    @GetMapping("/{jobId}/availability")
+    public ResponseEntity<?> getJobAvailability(@PathVariable int jobId) {
+        try {
+            return ResponseEntity.ok(jobService.checkJobAvailability(jobId));
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of("exists", false, "active", false));
         }
     }
 
@@ -122,7 +139,8 @@ class JobController {
                 throw new BusinessException("body không hợp lệ");
 
             JobDetailed newJobInfo = jobService.UpdateJob(user,jobId,request);
-            return ResponseEntity.ok(new JobGetResponse(newJobInfo.getJob(),newJobInfo.getCom()));
+            String domain = bucketService.getDomain();
+            return ResponseEntity.ok(new JobGetResponse(newJobInfo.getJob(),newJobInfo.getCom(), domain));
         } catch (BusinessException e){
             if(!e.isLogged) log.error("Yêu cầu cập nhật thông tin công việc {} không thành công do {}, vị trí: {}", jobId, e.getMessage(),e.getLocation());
             return new ResponseEntity<>("Không thể cập nhật công việc do "+e.getMessage(), HttpStatusCode.valueOf(e.getStatusCode()));

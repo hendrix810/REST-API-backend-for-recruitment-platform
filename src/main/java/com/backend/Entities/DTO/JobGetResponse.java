@@ -41,7 +41,7 @@ public class JobGetResponse{
     private String logo_url;
     private String category_name;
 
-    public JobGetResponse(Job job, Company company) {
+    public JobGetResponse(Job job, Company company, String domain) {
         this.id = job.getId();
         this.company_id = job.getCompany_id();
 
@@ -69,6 +69,6 @@ public class JobGetResponse{
         this.created_at = job.getCreatedAt();
         this.updated_at = job.getUpdatedAt();
         this.company_name = company.getCompanyName();
-        this.logo_url = company.getLogoUrl();
+        this.logo_url = (company.getLogoUrl() != null && !company.getLogoUrl().isBlank()) ? domain + company.getLogoUrl() : null;
     }
 }
